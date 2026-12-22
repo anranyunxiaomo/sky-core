@@ -1,5 +1,6 @@
 package com.sky.core.controller;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.Map;
@@ -9,10 +10,12 @@ import java.util.Map;
  * <p>
  * 用于展示 Sky Core 如何自动解析 Javadoc 并生成文档。
  * 您可以看到这里没有任何 Swagger 注解，只有纯粹的 Java 注释。
+ * 默认关闭，避免接入业务服务时污染接口列表；可通过 {@code sky.core.demo.enabled=true} 开启。
  * </p>
  */
 @RestController
 @RequestMapping("/demo")
+@ConditionalOnProperty(prefix = "sky.core.demo", name = "enabled", havingValue = "true")
 public class DemoController {
 
     /**

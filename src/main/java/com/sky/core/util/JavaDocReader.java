@@ -46,6 +46,7 @@ public class JavaDocReader {
     }
 
     public static String getParamDescription(Class<?> clazz, Method method, String paramName) {
+        if (paramName == null || paramName.isEmpty()) return null;
         List<String> lines = readSourceLines(clazz);
         if (lines == null || lines.isEmpty()) return null;
 
@@ -57,11 +58,12 @@ public class JavaDocReader {
             if (line.matches(methodPattern) && !line.trim().startsWith("//") && !line.trim().startsWith("*")) {
                 String fullComment = extractCommentBlock(lines, i, true);
                 if (fullComment == null) return null;
-                // 解析 @param paramName 描述
-                // ✅ 使用预编译的正则表达式
+                // 按参数名精确匹配 @param <name> <desc>
                 java.util.regex.Matcher m = PARAM_PATTERN.matcher(fullComment);
-                if (m.find()) {
-                    return m.group(1).trim();
+                while (m.find()) {
+                    if (paramName.equals(m.group(1))) {
+                        return m.group(2).trim();
+                    }
                 }
             }
         }
@@ -113,10 +115,10 @@ public class JavaDocReader {
      * 实际加载源码的逻辑
      */
     private static List<String> loadSourceLines(Class<?> clazz) {
-
-        String packagePath = clazz.getPackage().getName().replace('.', '/');
+        Package pkg = clazz.getPackage();
+        String packagePath = (pkg != null && !pkg.getName().isEmpty()) ? pkg.getName().replace('.', '/') : "";
         String fileName = clazz.getSimpleName() + ".java";
-        String relativePath = packagePath + "/" + fileName;
+        String relativePath = packagePath.isEmpty() ? fileName : packagePath + "/" + fileName;
 
         List<String> lines = null;
 

@@ -53,6 +53,27 @@ public class StringUtils {
         }
         return desc.replace("|", "/").replace("\n", " ");
     }
+
+    /**
+     * 提取多行 JavaDoc 的首行摘要，避免模块名或接口标题过长
+     *
+     * @param desc         原始 JavaDoc 文本
+     * @param defaultValue 默认值（当 desc 为空或首行为空时返回）
+     * @return 首行摘要文本
+     */
+    public static String extractFirstLine(String desc, String defaultValue) {
+        if (desc == null) {
+            return defaultValue;
+        }
+        String[] lines = desc.split("\\r?\\n");
+        for (String line : lines) {
+            String trimmed = line.replace("|", "/").trim();
+            if (!trimmed.isEmpty()) {
+                return trimmed;
+            }
+        }
+        return defaultValue;
+    }
     
     /**
      * 格式化参数详情为固定格式

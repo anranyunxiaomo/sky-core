@@ -2,6 +2,7 @@ package com.sky.core.config;
 
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
 
 /**
  * API Dashboard 自动配置类
@@ -18,9 +19,15 @@ import org.springframework.context.annotation.Configuration;
  * @since 1.0.0
  */
 @Configuration
-@ComponentScan(basePackages = {
-    "com.sky.core.controller",  // Dashboard 控制器
-    "com.sky.core.config"       // Web 配置（CORS）
-})
+@ComponentScan(
+    basePackages = {
+        "com.sky.core.controller",  // Dashboard 与 Swagger 兼容控制器
+        "com.sky.core.config"       // Web 配置（CORS）
+    },
+    excludeFilters = @ComponentScan.Filter(
+        type = FilterType.REGEX,
+        pattern = "com\\.sky\\.core\\.controller\\.DemoController"
+    )
+)
 public class ApiDashboardConfig {
 }

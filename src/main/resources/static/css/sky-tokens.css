@@ -1,0 +1,91 @@
+/* ============================================================
+ * Sky Core — Apple Tactile White Minimalist Design Tokens
+ * ============================================================ */
+:root {
+    --bg-canvas: #f3f5f8;
+    --bg-glass: rgba(255, 255, 255, 0.82);
+    --bg-surface: #ffffff;
+    --bg-subtle: #f7f8fa;
+    --bg-muted: #eef0f4;
+    --bg-hover: rgba(15, 23, 42, 0.045);
+    --bg-code: #f9fafb;
+
+    --border-hairline: rgba(15, 23, 42, 0.075);
+    --border-strong: rgba(15, 23, 42, 0.14);
+    --border-focus: #0071e3;
+
+    --text-primary: #111827;
+    --text-secondary: #4b5563;
+    --text-muted: #8b95a5;
+
+    --accent: #0071e3;
+    --accent-soft: rgba(0, 113, 227, 0.09);
+
+    --method-get: #0066cc;
+    --method-get-bg: rgba(0, 102, 204, 0.09);
+    --method-post: #15803d;
+    --method-post-bg: rgba(21, 128, 61, 0.10);
+    --method-put: #b45309;
+    --method-put-bg: rgba(180, 83, 9, 0.10);
+    --method-delete: #dc2626;
+    --method-delete-bg: rgba(220, 38, 38, 0.09);
+    --method-patch: #7e22ce;
+    --method-patch-bg: rgba(126, 34, 206, 0.09);
+    --method-all: #475467;
+    --method-all-bg: rgba(71, 84, 103, 0.09);
+
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 22px;
+    --shadow-stage:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        0 14px 36px -8px rgba(15, 23, 42, 0.07),
+        0 0 0 1px rgba(15, 23, 42, 0.055);
+    --shadow-btn: 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --shadow-primary: 0 2px 6px rgba(17, 24, 39, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --shadow-popover: 0 14px 36px -4px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
+    --shadow-modal: 0 28px 64px -8px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.06);
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --topbar-height: 54px;
+    --sidebar-width: 276px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+}
+
+/* 极柔和的环境微光，赋予纯白画布温润层次 */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background:
+        radial-gradient(50% 40% at 15% 0%, rgba(255, 255, 255, 0.95), transparent 70%),
+        radial-gradient(40% 35% at 88% 0%, rgba(0, 113, 227, 0.045), transparent 65%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.13); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.25); }
+
+.hidden { display: none !important; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.icon { width: 14px; height: 14px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }

@@ -34,6 +34,8 @@ import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.Collections;
 import org.springframework.beans.BeanUtils;
+import com.sky.core.config.SkyCorePaths;
+import com.sky.core.util.GenericTypeResolverUtils;
 import com.sky.core.util.JavaDocReader;
 import com.sky.core.util.SpringCompatUtils;
 import static com.sky.core.util.StringUtils.*;
@@ -46,6 +48,9 @@ import static com.sky.core.util.StringUtils.*;
  * </p>
  */
 @Controller
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+    prefix = "sky.core", name = "enabled", havingValue = "true", matchIfMissing = true
+)
 public class ApiDashboardController {
 
     // --- 常量定义 ---
@@ -55,16 +60,8 @@ public class ApiDashboardController {
     private static final int LOGO_WIDTH_PX = 120;
     private static final String LOGO_RESOURCE_PATH = "static/logo.jpg";
     
-    // 仪表盘路径集合（用于过滤）
-    private static final java.util.Set<String> DASHBOARD_PATHS = java.util.Collections.unmodifiableSet(
-        new java.util.HashSet<>(java.util.Arrays.asList(
-            "/error",
-            "/api-dashboard",
-            "/api-dashboard/debugger",
-            "/api-dashboard/meta",
-            "/api-dashboard/export-md"
-        ))
-    );
+    // 仪表盘与 Swagger 兼容路径集合（用于过滤）
+    private static final java.util.Set<String> DASHBOARD_PATHS = SkyCorePaths.INTERNAL_EXACT_PATHS;
     
     // --- 静态资源缓存 ---
     private static final String LOGO_BASE64;
@@ -99,6 +96,9 @@ public class ApiDashboardController {
     @Autowired
     private RequestMappingHandlerMapping requestMappingHandlerMapping;
 
+    @Autowired(required = false)
+    private SwaggerCompatController swaggerCompatController;
+
     private final ParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
     private final ObjectMapper objectMapper = new ObjectMapper();
     
@@ -127,6 +127,9 @@ public class ApiDashboardController {
         
         /** 是否为 JSON 请求（true=JSON, false=FORM） */
         boolean isJson = false;
+
+        /** 是否包含文件上传参数（MultipartFile） */
+        boolean isMultipart = false;
     }
     
     /**
@@ -166,7 +169,12 @@ public class ApiDashboardController {
                 "无描述"
             );
 
-            if (param.hasParameterAnnotation(org.springframework.web.bind.annotation.RequestBody.class)) {
+            if (GenericTypeResolverUtils.isMultipartType(param.getParameterType())) {
+                info.isMultipart = true;
+                String name = getOrDefault(pName, "file");
+                info.paramNames.add("FILE:" + name);
+                info.detailedParams.add(formatParameterDetail(name, pType, "File", pDesc));
+            } else if (param.hasParameterAnnotation(org.springframework.web.bind.annotation.RequestBody.class)) {
                 info.isJson = true;
                 Class<?> paramType = param.getParameterType();
                 if (org.springframework.beans.BeanUtils.isSimpleValueType(paramType) || paramType.getName().startsWith("java.lang")) {
@@ -174,7 +182,7 @@ public class ApiDashboardController {
                     info.detailedParams.add(formatParameterDetail("Body", pType, "Body", "请求体"));
                 } else {
                     try {
-                        Object template = generateTemplate(paramType, 0);
+                        Object template = GenericTypeResolverUtils.generateTemplate(param.getGenericParameterType());
                         info.bodyTemplate = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(template);
                         info.detailedParams.add(formatParameterDetail("Body", pType, "Body", "JSON 结构体"));
                     } catch (Exception e) {
@@ -231,10 +239,10 @@ public class ApiDashboardController {
     /**
      * 渲染仪表盘主页 (Thymeleaf Mode)
      */
-    @GetMapping("/api-dashboard")
+    @GetMapping({"/api-dashboard", "/swagger-ui.html"})
     public String dashboard(javax.servlet.http.HttpServletRequest request, org.springframework.ui.Model model) {
         model.addAttribute("baseUrl", getBaseUrl(request));
-        return "dashboard"; 
+        return "dashboard";
     }
 
     /**
@@ -251,7 +259,7 @@ public class ApiDashboardController {
      * @param request HTTP请求对象
      * @return API元数据Map
      */
-    @GetMapping("/api-dashboard/meta")
+    @GetMapping({"/api-dashboard/meta", "/swagger-resources/sky-meta"})
     @ResponseBody
     public Map<String, Object> dashboardMeta(javax.servlet.http.HttpServletRequest request) {
         boolean isDevelopment = "dev".equalsIgnoreCase(activeProfile) || 
@@ -289,10 +297,13 @@ public class ApiDashboardController {
      * 
      * @return 刷新结果信息
      */
-    @GetMapping("/api-dashboard/refresh-cache")
+    @GetMapping({"/api-dashboard/refresh-cache", "/swagger-resources/sky-refresh"})
     @ResponseBody
     public Map<String, String> refreshCache() {
         cachedMetadata = null;
+        if (swaggerCompatController != null) {
+            swaggerCompatController.clearCache();
+        }
         Map<String, String> result = new HashMap<>();
         result.put("status", "success");
         result.put("message", "缓存已清除");
@@ -316,23 +327,25 @@ public class ApiDashboardController {
             RequestMappingInfo mappingInfo = entry.getKey();
             HandlerMethod handlerMethod = entry.getValue();
             
-            // 过滤掉仪表盘控制器自身
-            if (handlerMethod.getBeanType().equals(ApiDashboardController.class)) {
+            // 过滤掉仪表盘控制器与 Swagger 兼容控制器自身
+            if (handlerMethod.getBeanType().equals(ApiDashboardController.class)
+                || handlerMethod.getBeanType().equals(SwaggerCompatController.class)) {
                 continue;
             }
 
             // 解析参数信息（提取的方法）
             ParameterInfo paramInfo = parseMethodParameters(handlerMethod);
-            String paramType = paramInfo.isJson ? "JSON" : "FORM";
+            String paramType = paramInfo.isMultipart ? "MULTIPART" : (paramInfo.isJson ? "JSON" : "FORM");
 
-            // 返回类型分析
+            // 返回类型分析（支持泛型实参展开，如 Result<UserDTO>）
             String responseBodyTemplate = "";
             String returnTypeSimpleName = "void";
             try {
+                Type genericReturnType = handlerMethod.getReturnType().getGenericParameterType();
                 Class<?> returnType = handlerMethod.getReturnType().getParameterType();
                 returnTypeSimpleName = returnType.getSimpleName();
                 if (returnType != void.class && returnType != Void.class) {
-                    Object template = generateTemplate(returnType, 0);
+                    Object template = GenericTypeResolverUtils.generateTemplate(genericReturnType);
                     if (template != null) {
                         responseBodyTemplate = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(template);
                     }
@@ -373,12 +386,12 @@ public class ApiDashboardController {
                 endpoint.put("responseBodyTemplate", responseBodyTemplate);
                 endpoint.put("returnType", returnTypeSimpleName);
                 
-                // 分析响应字段
+                // 分析响应字段（支持泛型展开）
                 List<String> validResponseFields = new ArrayList<>();
                 try {
                     Type returnType = handlerMethod.getReturnType().getGenericParameterType();
                     if (returnType != void.class && returnType != Void.class) {
-                        analyzeResponseFields(returnType, "", 0, validResponseFields);
+                        GenericTypeResolverUtils.analyzeResponseFields(returnType, validResponseFields);
                     }
                 } catch (Exception e) {
                    // 忽略异常
@@ -524,7 +537,7 @@ public class ApiDashboardController {
     /**
      * 导出指定接口的 Markdown 文档
      */
-    @RequestMapping(value = "/api-dashboard/export-md", method = {RequestMethod.GET, RequestMethod.POST}, produces = "text/markdown;charset=UTF-8")
+    @RequestMapping(value = {"/api-dashboard/export-md", "/swagger-resources/sky-export-md"}, method = {RequestMethod.GET, RequestMethod.POST}, produces = "text/markdown;charset=UTF-8")
     @ResponseBody
     public String exportMd(@RequestParam String url, 
                            @RequestParam(required = false) String responseBody,
