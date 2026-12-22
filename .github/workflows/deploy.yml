@@ -22,8 +22,18 @@ jobs:
           server-password: MAVEN_PASSWORD
 
       - name: Import Base64 GPG Key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
-           echo "${{ secrets.GPG_PRIVATE_KEY }}" | base64 -d | gpg --batch --import
+          if printf '%s' "$GPG_PRIVATE_KEY" | grep -q "BEGIN PGP PRIVATE KEY BLOCK"; then
+            printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          else
+            CLEAN_KEY=$(printf '%s' "$GPG_PRIVATE_KEY" | tr -cd 'A-Za-z0-9+/=')
+            MOD=$(( ${#CLEAN_KEY} % 4 ))
+            if [ "$MOD" -eq 2 ]; then CLEAN_KEY="${CLEAN_KEY}=="; fi
+            if [ "$MOD" -eq 3 ]; then CLEAN_KEY="${CLEAN_KEY}="; fi
+            printf '%s' "$CLEAN_KEY" | base64 -d | gpg --batch --import
+          fi
 
       - name: Build and Deploy
         run: mvn clean deploy -Prelease -DskipTests -Dgpg.passphrase=${{ secrets.GPG_PASSPHRASE }} -Dgpg.arguments="--pinentry-mode=loopback"
