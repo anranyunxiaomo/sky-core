@@ -5,6 +5,7 @@
 const KEYS = {
     HOST: 'sky_target_host',
     PRESETS: 'sky_host_presets',
+    ACTIVE_ENV: 'sky_active_env_id',
     HEADERS: 'sky_global_headers',
     DRAFTS: 'sky_endpoint_drafts',
     HISTORY: 'sky_request_history',
@@ -45,25 +46,55 @@ export function saveHost(host) {
     localStorage.setItem(KEYS.HOST, (host || '').trim());
 }
 
+function normalizePreset(item, idx) {
+    if (typeof item === 'string') {
+        return { id: `env_legacy_${idx}_${item}`, name: item, url: item, headers: '' };
+    }
+    if (!item || typeof item !== 'object') return null;
+    const url = String(item.url || '').trim();
+    const name = String(item.name || '').trim() || url || `环境 ${idx + 1}`;
+    const id = String(item.id || `env_${idx}_${name}_${url}`);
+    return { id, name, url, headers: String(item.headers || '') };
+}
+
+export function getActiveEnvId() {
+    return localStorage.getItem(KEYS.ACTIVE_ENV) || '';
+}
+
+export function saveActiveEnvId(id) {
+    if (id) localStorage.setItem(KEYS.ACTIVE_ENV, String(id));
+    else localStorage.removeItem(KEYS.ACTIVE_ENV);
+}
+
 export function getHostPresets() {
     const list = readJson(KEYS.PRESETS, []);
     if (!Array.isArray(list)) return [];
-    // 兼容旧版纯字符串预设与新版 { url, headers } 对象预设
-    return list.map((item) => (typeof item === 'string' ? { url: item, headers: '' } : item)).filter((x) => x && x.url);
+    // 兼容旧版纯字符串与 { url, headers }，统一升级为 { id, name, url, headers }
+    return list.map((item, idx) => normalizePreset(item, idx)).filter((x) => x && (x.url || x.name));
 }
 
-export function addHostPreset(url, headers = '') {
-    const clean = (url || '').trim();
-    if (!clean) return getHostPresets();
-    const list = getHostPresets().filter((item) => item.url !== clean);
-    list.unshift({ url: clean, headers: headers || '' });
-    localStorage.setItem(KEYS.PRESETS, JSON.stringify(list.slice(0, 8)));
-    return list;
+export function saveEnvPreset({ id, name, url, headers = '' }) {
+    const cleanUrl = (url || '').trim();
+    const cleanName = (name || '').trim() || cleanUrl;
+    if (!cleanName && !cleanUrl) return null;
+    const list = getHostPresets();
+    const existingIdx = id ? list.findIndex((item) => item.id === id) : -1;
+    const preset = {
+        id: existingIdx >= 0 ? list[existingIdx].id : `env_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName,
+        url: cleanUrl,
+        headers: headers || ''
+    };
+    if (existingIdx >= 0) list[existingIdx] = preset;
+    else list.unshift(preset);
+    localStorage.setItem(KEYS.PRESETS, JSON.stringify(list.slice(0, 12)));
+    return preset;
 }
 
-export function removeHostPreset(url) {
-    const list = getHostPresets().filter((item) => item.url !== url);
+export function removeHostPreset(idOrUrl) {
+    const list = getHostPresets().filter((item) => item.id !== idOrUrl && item.url !== idOrUrl);
     localStorage.setItem(KEYS.PRESETS, JSON.stringify(list));
+    if (getActiveEnvId() === idOrUrl) saveActiveEnvId('');
     return list;
 }
 
@@ -167,9 +198,10 @@ export function getStorageStats() {
 
 export function exportAllConfig() {
     return JSON.stringify({
-        version: '1.1',
+        version: '1.2',
         exportedAt: new Date().toISOString(),
         host: getSavedHost(),
+        activeEnvId: getActiveEnvId(),
         hostPresets: getHostPresets(),
         globalHeaders: getGlobalHeadersRaw(),
         favorites: getFavorites(),
@@ -182,6 +214,7 @@ export function importAllConfig(jsonText) {
     const data = JSON.parse(jsonText);
     if (!data || typeof data !== 'object') throw new Error('配置文件格式无效');
     if (typeof data.host === 'string') saveHost(data.host);
+    if (typeof data.activeEnvId === 'string') saveActiveEnvId(data.activeEnvId);
     if (Array.isArray(data.hostPresets)) localStorage.setItem(KEYS.PRESETS, JSON.stringify(data.hostPresets));
     if (typeof data.globalHeaders === 'string') saveGlobalHeadersRaw(data.globalHeaders);
     if (Array.isArray(data.favorites)) localStorage.setItem(KEYS.FAVORITES, JSON.stringify(data.favorites));

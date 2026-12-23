@@ -22,8 +22,15 @@ export class SidebarView {
     }
 
     toggleAllGroups() {
-        this.allCollapsed = !this.allCollapsed;
-        Object.keys(this.groups).forEach((g) => localStorage.setItem(`sky_group_${g}`, this.allCollapsed ? 'collapsed' : 'expanded'));
+        this.setAllGroupsCollapsed(!this.allCollapsed);
+    }
+
+    /** 统一设置所有模块分组（含常用收藏）的展开或收起状态 */
+    setAllGroupsCollapsed(collapsed) {
+        this.allCollapsed = Boolean(collapsed);
+        const state = this.allCollapsed ? 'collapsed' : 'expanded';
+        localStorage.setItem('sky_group___favorites__', state);
+        Object.keys(this.groups).forEach((g) => localStorage.setItem(`sky_group_${g}`, state));
         this.render();
     }
 

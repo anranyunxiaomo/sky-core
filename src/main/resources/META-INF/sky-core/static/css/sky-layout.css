@@ -425,6 +425,9 @@
 .env-pop-item:hover { background: var(--bg-subtle); }
 .env-pop-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .env-pop-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-pop-info { display: flex; flex-direction: column; min-width: 0; text-align: left; gap: 1px; }
+.env-pop-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-pop-sub { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .env-pop-tag { font-size: 10.5px; color: #15803d; background: rgba(21, 128, 61, 0.1); padding: 1px 6px; border-radius: 999px; flex-shrink: 0; }
 .env-pop-foot { border-top: 1px solid var(--border-hairline); margin-top: 6px; padding-top: 6px; }
 

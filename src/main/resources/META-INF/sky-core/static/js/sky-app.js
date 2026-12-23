@@ -5,15 +5,15 @@
 import { copyToClipboard, normalizeContextPath, normalizeMethod, parseHeadersText, showToast } from './sky-utils.js?v=32';
 import { fetchApiMetadata, refreshServerCache } from './sky-client.js?v=32';
 import {
-    addHostPreset, clearStoredData, exportAllConfig, getEndpointKey, getGlobalHeadersRaw,
+    clearStoredData, exportAllConfig, getActiveEnvId, getEndpointKey, getGlobalHeadersRaw,
     getHistoryTtlDays, getHostPresets, getLastActiveKey, getSavedHost, getStorageStats,
-    importAllConfig, removeHostPreset, saveGlobalHeadersRaw, saveHistoryTtlDays, saveHost, saveLastActiveKey
+    importAllConfig, saveActiveEnvId, saveGlobalHeadersRaw, saveHistoryTtlDays, saveHost, saveLastActiveKey
 } from './sky-storage.js?v=32';
 import { SidebarView } from './sky-sidebar.js?v=32';
 import { WorkspaceView } from './sky-workspace.js?v=32';
 import { runExportFullMarkdown, runExportPostman, runFormatJson } from './sky-actions.js?v=32';
 import { bindSplitResizer } from './sky-enhance.js?v=32';
-import { bindEnvQuickSwitcher, bindResponseExpand, QuickTabsBar } from './sky-quickbar.js?v=32';
+import { bindEnvQuickSwitcher, bindResponseExpand, createEnvGroupEditor, QuickTabsBar } from './sky-quickbar.js?v=33';
 
 function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
 function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
@@ -28,55 +28,66 @@ document.addEventListener('DOMContentLoaded', () => {
     const sidebarEl = document.getElementById('sidebar');
     const envHostLabel = document.getElementById('env-host-label');
     const btnOpenSettings = document.getElementById('btn-open-settings');
-    const inputHost = document.getElementById('input-host');
     const inputHeaders = document.getElementById('input-global-headers');
     const inputSwaggerUrl = document.getElementById('input-swagger-url');
     const selectHistoryTtl = document.getElementById('select-history-ttl');
-    const presetContainer = document.getElementById('host-presets');
     const statsLabel = document.getElementById('storage-stats-label');
 
     let activeHost = getSavedHost() || window.SKY_BASE_URL || normalizeContextPath().replace(/\/$/, '');
+    let activeEnvId = getActiveEnvId();
     let allEndpoints = [];
     let latestGroups = {};
 
     const updateTopbarState = () => {
-        envHostLabel.textContent = activeHost || window.location.origin;
+        const activePreset = getHostPresets().find((p) => p.id === activeEnvId);
+        envHostLabel.textContent = activePreset ? `${activePreset.name}${activePreset.url && activePreset.url !== activePreset.name ? ` · ${activePreset.url}` : ''}` : (activeHost || window.location.origin);
         const headerCount = Object.keys(parseHeadersText(getGlobalHeadersRaw())).length;
         const label = btnOpenSettings.querySelector('span');
         if (label) label.textContent = headerCount > 0 ? `配置与存储 (${headerCount})` : '配置与存储';
     };
 
-    const renderPresets = () => {
-        const presets = getHostPresets();
-        presetContainer.innerHTML = '';
-        presets.forEach((preset) => {
-            const chip = document.createElement('div');
-            chip.className = 'btn btn-sm';
-            const hasHdr = preset.headers && preset.headers.trim();
-            chip.title = hasHdr ? '点击切换该环境的 Host 与关联 Headers' : '点击切换 Host';
-            chip.innerHTML = `<span class="mono">${preset.url}${hasHdr ? ' · H' : ''}</span><span data-del="1" style="color:var(--text-muted); margin-left:4px;">×</span>`;
-            chip.onclick = (e) => {
-                if (e.target.dataset.del) {
-                    removeHostPreset(preset.url);
-                    renderPresets();
-                    return;
-                }
-                inputHost.value = preset.url;
-                if (preset.headers) inputHeaders.value = preset.headers;
-                showToast('已载入环境配置，点击保存生效');
-            };
-            presetContainer.appendChild(chip);
-        });
+    const applyEnvState = (envId, url, headers) => {
+        activeEnvId = envId || '';
+        activeHost = url || '';
+        saveActiveEnvId(activeEnvId);
+        saveHost(activeHost);
+        saveGlobalHeadersRaw(headers || '');
+        updateTopbarState();
+        workspace.syncHostChange();
     };
 
-    const openConfigCenter = () => {
-        inputHost.value = activeHost;
-        inputHeaders.value = getGlobalHeadersRaw();
+    const envEditor = createEnvGroupEditor({
+        containerEl: document.getElementById('host-presets'),
+        nameEl: document.getElementById('input-env-name'),
+        hostEl: document.getElementById('input-host'),
+        headersEl: inputHeaders,
+        btnNewEl: document.getElementById('btn-new-env'),
+        btnSavePresetEl: document.getElementById('btn-add-preset'),
+        onApplyEnv: (preset) => applyEnvState(preset.id, preset.url, preset.headers),
+        onPresetDeleted: (deletedId) => {
+            if (activeEnvId === deletedId) {
+                activeEnvId = '';
+                updateTopbarState();
+            }
+        }
+    });
+
+    const switchSettingsTab = (tabName) => {
+        document.querySelectorAll('[data-settings-tab]').forEach((b) => b.classList.toggle('active', b.dataset.settingsTab === tabName));
+        document.getElementById('settings-tab-env')?.classList.toggle('hidden', tabName !== 'env');
+        document.getElementById('settings-tab-sys')?.classList.toggle('hidden', tabName !== 'sys');
+    };
+    document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+        btn.onclick = () => switchSettingsTab(btn.dataset.settingsTab);
+    });
+
+    const openConfigCenter = (defaultTab = 'env') => {
+        envEditor.load(activeEnvId, activeHost, getGlobalHeadersRaw());
         inputSwaggerUrl.value = `${window.location.origin}${normalizeContextPath()}v2/api-docs`;
         selectHistoryTtl.value = String(getHistoryTtlDays());
         const { draftCount, historyCount } = getStorageStats();
         statsLabel.textContent = `本地存储：${draftCount} 个接口草稿 · ${historyCount} 条历史`;
-        renderPresets();
+        switchSettingsTab(defaultTab);
         openModal('modal-settings');
     };
 
@@ -156,20 +167,23 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-export-postman').onclick = () => runExportPostman('Sky Core API', activeHost, latestGroups);
     document.getElementById('btn-export-full-md').onclick = () => runExportFullMarkdown('Sky Core API', activeHost, latestGroups);
     document.getElementById('btn-mobile-menu').onclick = () => sidebarEl.classList.toggle('open');
-    btnOpenSettings.onclick = openConfigCenter;
+    btnOpenSettings.onclick = () => openConfigCenter('env');
 
     bindEnvQuickSwitcher({
         chipEl: document.getElementById('btn-env-chip'),
         popoverEl: document.getElementById('env-popover'),
+        getActiveEnvId: () => activeEnvId,
         getActiveHost: () => activeHost,
-        onSwitchEnv: (url, headers) => {
-            activeHost = url;
+        onSwitchEnv: (target) => {
+            activeEnvId = target.id || '';
+            activeHost = target.url || '';
+            saveActiveEnvId(activeEnvId);
             saveHost(activeHost);
-            if (headers && headers.trim()) saveGlobalHeadersRaw(headers);
+            saveGlobalHeadersRaw(target.headers || '');
             updateTopbarState();
             workspace.syncHostChange();
         },
-        onOpenConfig: openConfigCenter
+        onOpenConfig: () => openConfigCenter('env')
     });
 
     const respExpander = bindResponseExpand(document.getElementById('btn-expand-resp'), document.getElementById('workbench-split'));
@@ -187,25 +201,15 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const btnRefreshSidebar = document.getElementById('btn-refresh-apis');
     if (btnRefreshSidebar) btnRefreshSidebar.onclick = () => runRefreshApis(btnRefreshSidebar);
-
-    document.getElementById('btn-add-preset').onclick = () => {
-        if (!inputHost.value.trim()) return showToast('请先输入 Host 地址');
-        addHostPreset(inputHost.value.trim(), inputHeaders.value);
-        renderPresets();
-        showToast('已保存环境预设（含当前 Headers）');
-    };
+    const btnExpandAll = document.getElementById('btn-expand-all');
+    if (btnExpandAll) btnExpandAll.onclick = () => sidebar.setAllGroupsCollapsed(false);
+    const btnCollapseAll = document.getElementById('btn-collapse-all');
+    if (btnCollapseAll) btnCollapseAll.onclick = () => sidebar.setAllGroupsCollapsed(true);
 
     document.getElementById('btn-format-global-headers').onclick = () => runFormatJson(inputHeaders);
-
-    document.getElementById('btn-save-settings').onclick = () => {
-        activeHost = inputHost.value.trim();
-        saveHost(activeHost);
-        saveGlobalHeadersRaw(inputHeaders.value);
+    selectHistoryTtl.onchange = () => {
         saveHistoryTtlDays(selectHistoryTtl.value);
-        updateTopbarState();
-        workspace.syncHostChange();
-        closeModal('modal-settings');
-        showToast('配置已保存并生效');
+        showToast('历史清理周期已更新');
     };
 
     document.getElementById('btn-copy-swagger').onclick = () => copyToClipboard(inputSwaggerUrl.value, 'Swagger 地址已复制');
