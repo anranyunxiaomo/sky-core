@@ -67,14 +67,13 @@ public class SpringCompatUtils {
             // Spring 5.3+（Boot 2.4+）：优先尝试 allowedOriginPatterns("*")
             Method method = CorsRegistration.class.getMethod("allowedOriginPatterns", String[].class);
             method.invoke(registry, (Object) new String[]{"*"});
-        } catch (Exception e) {
+        } catch (Throwable e) {
             try {
                 // Spring 4.2-5.2（Boot 2.0-2.3）：降级到 allowedOrigins("*")
                 Method method = CorsRegistration.class.getMethod("allowedOrigins", String[].class);
                 method.invoke(registry, (Object) new String[]{"*"});
-            } catch (Exception ex) {
-                // 兼容性检查失败，静默忽略（Spring 版本过旧或不支持）
-                // 理论上不应该到达这里，除非使用了非常旧的 Spring 版本
+            } catch (Throwable ex) {
+                // 兼容性检查失败，静默忽略（覆盖 NoSuchMethodError 等 LinkageError）
             }
         }
     }
@@ -108,8 +107,8 @@ public class SpringCompatUtils {
              if (condition != null) {
                  patterns.addAll(condition.getPatterns());
              }
-        } catch (Exception e) {
-            // 忽略
+        } catch (Throwable e) {
+            // 忽略（免疫 Spring 6+/7+ 移除旧方法抛出的 NoSuchMethodError）
         }
 
         // 2. 尝试新版 (Spring 5.3+): getPathPatternsCondition() -> getPatterns() -> getPatternString()
@@ -133,8 +132,8 @@ public class SpringCompatUtils {
             }
         } catch (NoSuchMethodException e) {
             // 在 Spring Boot < 2.4 上预期会有此异常
-        } catch (Exception e) {
-            // 反射调用失败，静默忽略
+        } catch (Throwable e) {
+            // 反射或跨版本兼容失败，静默忽略
         }
 
         return patterns;

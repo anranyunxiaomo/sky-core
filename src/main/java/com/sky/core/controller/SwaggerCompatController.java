@@ -1,12 +1,15 @@
 package com.sky.core.controller;
 
 import com.sky.core.util.SwaggerSpecBuilder;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.*;
@@ -19,9 +22,9 @@ import java.util.*;
  * 可通过 {@code sky.core.swagger.enabled=false} 关闭以避免与宿主 Swagger 路由冲突。
  * </p>
  */
-@Controller
+@Controller("skyCoreSwaggerCompatController")
 @ConditionalOnExpression("${sky.core.enabled:true} and ${sky.core.swagger.enabled:true}")
-public class SwaggerCompatController {
+public class SwaggerCompatController implements DisposableBean {
 
     /** 需从业务接口扫描中排除的 Swagger 兼容端点集合 */
     public static final Set<String> SWAGGER_COMPAT_PATHS = Collections.unmodifiableSet(
@@ -46,16 +49,36 @@ public class SwaggerCompatController {
     @Value("${server.servlet.context-path:/}")
     private String contextPath;
 
-    @Autowired
-    private RequestMappingHandlerMapping requestMappingHandlerMapping;
+    @Autowired(required = false)
+    private Map<String, RequestMappingHandlerMapping> handlerMappings;
 
-    private final SwaggerSpecBuilder specBuilder = new SwaggerSpecBuilder();
+    @Autowired
+    private ObjectProvider<ApiDashboardController> dashboardControllerProvider;
+
+    private volatile SwaggerSpecBuilder specBuilder;
+
+    /**
+     * 提供 Swagger UI 兼容入口（受 sky.core.swagger.enabled 控制，关闭时 100% 退让宿主）
+     */
+    @GetMapping(value = "/swagger-ui.html", produces = "text/html;charset=UTF-8")
+    @ResponseBody
+    public String swaggerUi(WebRequest webRequest) {
+        ApiDashboardController controller = dashboardControllerProvider.getIfAvailable();
+        String ctx = (webRequest != null && webRequest.getContextPath() != null) ? webRequest.getContextPath() : "";
+        return controller != null ? controller.renderDashboardHtml(ctx) : "";
+    }
 
     /**
      * 清除 Swagger 文档缓存（供外部刷新缓存时联动调用）
      */
     public void clearCache() {
         cachedApiDocs = null;
+    }
+
+    @Override
+    public void destroy() {
+        cachedApiDocs = null;
+        specBuilder = null;
     }
 
     /**
@@ -97,18 +120,50 @@ public class SwaggerCompatController {
     @ResponseBody
     public Map<String, Object> apiDocs() {
         boolean isDev = "dev".equalsIgnoreCase(activeProfile) || "development".equalsIgnoreCase(activeProfile);
-        if (isDev || cachedApiDocs == null) {
-            Map<String, Object> docs = specBuilder.build(
-                requestMappingHandlerMapping.getHandlerMethods(),
+        if (isDev) {
+            return getSpecBuilder().build(
+                resolveHandlerMethods(),
                 applicationName,
                 resolveBasePath()
             );
-            if (!isDev) {
-                cachedApiDocs = docs;
-            }
-            return docs;
         }
-        return new LinkedHashMap<>(cachedApiDocs);
+        Map<String, Object> snapshot = cachedApiDocs;
+        if (snapshot == null) {
+            synchronized (this) {
+                snapshot = cachedApiDocs;
+                if (snapshot == null) {
+                    snapshot = getSpecBuilder().build(
+                        resolveHandlerMethods(),
+                        applicationName,
+                        resolveBasePath()
+                    );
+                    cachedApiDocs = snapshot;
+                }
+            }
+        }
+        return new LinkedHashMap<>(snapshot);
+    }
+
+    private Map<org.springframework.web.servlet.mvc.method.RequestMappingInfo, org.springframework.web.method.HandlerMethod> resolveHandlerMethods() {
+        if (handlerMappings == null || handlerMappings.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        RequestMappingHandlerMapping primary = handlerMappings.get("requestMappingHandlerMapping");
+        if (primary == null) {
+            primary = handlerMappings.values().iterator().next();
+        }
+        return primary.getHandlerMethods();
+    }
+
+    private SwaggerSpecBuilder getSpecBuilder() {
+        if (specBuilder == null) {
+            synchronized (this) {
+                if (specBuilder == null) {
+                    specBuilder = new SwaggerSpecBuilder();
+                }
+            }
+        }
+        return specBuilder;
     }
 
     private String resolveBasePath() {

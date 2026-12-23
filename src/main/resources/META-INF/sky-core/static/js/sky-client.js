@@ -2,8 +2,8 @@
  * Sky Core 通信客户端
  * 负责拉取接口元数据、构造最终请求 URL、执行 HTTP 调试请求与导出 Markdown
  */
-import { normalizeContextPath, parseHeadersText } from './sky-utils.js?v=14';
-import { getGlobalHeadersRaw } from './sky-storage.js?v=14';
+import { normalizeContextPath, parseHeadersText } from './sky-utils.js?v=32';
+import { getGlobalHeadersRaw } from './sky-storage.js?v=32';
 
 export const responseStore = new Map();
 
@@ -70,27 +70,31 @@ export function exportEndpointMarkdown(ep) {
     document.body.removeChild(form);
 }
 
-export async function sendApiRequest({ method, url, customHeaders, bodyMode, jsonBody, kvPairs, filePairs }) {
+export async function sendApiRequest({ method, url, customHeaders, bodyMode, jsonBody, kvPairs, filePairs, signal }) {
     const globalHeaders = parseHeadersText(getGlobalHeadersRaw());
     const mergedHeaders = { ...globalHeaders, ...(customHeaders || {}) };
     const { targetUrl, usedPathKeys } = buildFinalRequestUrl({ method, url, kvPairs });
 
-    const opts = { method, headers: mergedHeaders };
+    const opts = { method, headers: mergedHeaders, signal };
     const hasContentType = Object.keys(mergedHeaders).some((k) => k.toLowerCase() === 'content-type');
+    let bodyPreview = '';
 
     if (method !== 'GET' && method !== 'HEAD') {
         if (bodyMode === 'multipart') {
             // FormData 由浏览器自动生成 multipart boundary，移除手动 Content-Type
             Object.keys(opts.headers).forEach((k) => { if (k.toLowerCase() === 'content-type') delete opts.headers[k]; });
             const fd = new FormData();
-            (kvPairs || []).forEach(({ key, value }) => { if (key && !usedPathKeys.has(key)) fd.append(key, value); });
+            const parts = [];
+            (kvPairs || []).forEach(({ key, value }) => { if (key && !usedPathKeys.has(key)) { fd.append(key, value); parts.push(`${key}=${value}`); } });
             (filePairs || []).forEach(({ key, files }) => {
-                if (key && files) Array.from(files).forEach((f) => fd.append(key, f));
+                if (key && files) Array.from(files).forEach((f) => { fd.append(key, f); parts.push(`${key}=<File: ${f.name}>`); });
             });
             opts.body = fd;
+            bodyPreview = parts.join('\n');
         } else if (bodyMode === 'json') {
             if (!hasContentType) opts.headers['Content-Type'] = 'application/json';
             opts.body = jsonBody || '';
+            bodyPreview = jsonBody || '';
         } else {
             if (!hasContentType) opts.headers['Content-Type'] = 'application/x-www-form-urlencoded';
             const params = new URLSearchParams();
@@ -98,16 +102,43 @@ export async function sendApiRequest({ method, url, customHeaders, bodyMode, jso
                 if (key && !usedPathKeys.has(key)) params.append(key, value);
             });
             opts.body = params;
+            bodyPreview = params.toString();
         }
     }
+
+    const actualRequest = {
+        method,
+        url: targetUrl.startsWith('/') ? `${window.location.origin}${targetUrl}` : targetUrl,
+        headers: { ...opts.headers },
+        body: bodyPreview,
+        bodyMode
+    };
 
     const start = performance.now();
     try {
         const res = await fetch(targetUrl, opts);
         const duration = Math.round(performance.now() - start);
-        const ct = res.headers.get('content-type') || '';
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        const cd = res.headers.get('content-disposition') || '';
         const resHeaders = {};
         res.headers.forEach((v, k) => { resHeaders[k] = v; });
+
+        const isBinary = cd.toLowerCase().includes('attachment')
+            || ct.startsWith('image/') || ct.includes('pdf') || ct.includes('octet-stream')
+            || ct.includes('zip') || ct.includes('excel') || ct.includes('spreadsheet') || ct.includes('word');
+
+        if (isBinary) {
+            const blob = await res.blob();
+            const match = cd.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+            const filename = match ? decodeURIComponent(match[1].replace(/"/g, '').trim()) : 'download.bin';
+            return {
+                ok: res.ok, status: res.status, statusText: res.statusText, duration,
+                size: blob.size, text: `[Binary File] ${filename}`, headers: resHeaders,
+                isJson: false, isBinary: true, isImage: ct.startsWith('image/'),
+                blobUrl: URL.createObjectURL(blob), filename, contentType: ct, finalUrl: targetUrl, actualRequest
+            };
+        }
+
         let text = await res.text();
         let isJson = false;
 
@@ -128,18 +159,21 @@ export async function sendApiRequest({ method, url, customHeaders, bodyMode, jso
             text,
             headers: resHeaders,
             isJson,
-            finalUrl: targetUrl
+            finalUrl: targetUrl,
+            actualRequest
         };
     } catch (err) {
+        const aborted = err && err.name === 'AbortError';
         return {
             ok: false,
             status: 0,
-            statusText: 'Network Error',
+            statusText: aborted ? 'Canceled' : 'Network Error',
             duration: Math.round(performance.now() - start),
             size: 0,
-            text: `请求失败: ${err.message}`,
+            text: aborted ? '请求已手动取消' : `请求失败: ${err.message}`,
             isJson: false,
-            finalUrl: targetUrl
+            finalUrl: targetUrl,
+            actualRequest
         };
     }
 }

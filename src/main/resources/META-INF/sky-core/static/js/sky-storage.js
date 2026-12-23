@@ -9,7 +9,8 @@ const KEYS = {
     DRAFTS: 'sky_endpoint_drafts',
     HISTORY: 'sky_request_history',
     HISTORY_TTL: 'sky_history_ttl_days',
-    FAVORITES: 'sky_favorite_endpoints'
+    FAVORITES: 'sky_favorite_endpoints',
+    LAST_ACTIVE: 'sky_last_active_endpoint'
 };
 
 const MAX_HISTORY = 15;
@@ -22,6 +23,14 @@ function readJson(key, fallback) {
     } catch {
         return fallback;
     }
+}
+
+export function getLastActiveKey() {
+    return localStorage.getItem(KEYS.LAST_ACTIVE) || '';
+}
+
+export function saveLastActiveKey(epKey) {
+    if (epKey) localStorage.setItem(KEYS.LAST_ACTIVE, epKey);
 }
 
 export function getEndpointKey(ep) {
@@ -38,20 +47,22 @@ export function saveHost(host) {
 
 export function getHostPresets() {
     const list = readJson(KEYS.PRESETS, []);
-    return Array.isArray(list) ? list : [];
+    if (!Array.isArray(list)) return [];
+    // 兼容旧版纯字符串预设与新版 { url, headers } 对象预设
+    return list.map((item) => (typeof item === 'string' ? { url: item, headers: '' } : item)).filter((x) => x && x.url);
 }
 
-export function addHostPreset(url) {
+export function addHostPreset(url, headers = '') {
     const clean = (url || '').trim();
     if (!clean) return getHostPresets();
-    const list = getHostPresets().filter((item) => item !== clean);
-    list.unshift(clean);
+    const list = getHostPresets().filter((item) => item.url !== clean);
+    list.unshift({ url: clean, headers: headers || '' });
     localStorage.setItem(KEYS.PRESETS, JSON.stringify(list.slice(0, 8)));
     return list;
 }
 
 export function removeHostPreset(url) {
-    const list = getHostPresets().filter((item) => item !== url);
+    const list = getHostPresets().filter((item) => item.url !== url);
     localStorage.setItem(KEYS.PRESETS, JSON.stringify(list));
     return list;
 }

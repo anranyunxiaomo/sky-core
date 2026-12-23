@@ -92,4 +92,26 @@ public class StringUtils {
                                                String location, String description) {
         return String.format("%s|%s|%s|%s", name, type, location, description);
     }
+
+    /**
+     * 格式化参数详情（包含必填标记与默认值）
+     *
+     * @param name         参数名
+     * @param type         参数类型
+     * @param location     参数位置（Query/Path/Body/Header/File）
+     * @param description  参数描述
+     * @param required     是否必填
+     * @param defaultValue 默认值（无则传空串）
+     * @return 格式：name|type|location|description|required|defaultValue
+     */
+    public static String formatParameterDetail(String name, String type, String location,
+                                               String description, boolean required, String defaultValue) {
+        String safeDefault = (defaultValue == null || "\n\t\t\n\t\t\n\uE000\uE001\uE002\n\t\t\t\t\n".equals(defaultValue))
+            ? "" : defaultValue.replace("|", "/").trim();
+        // 无默认值时不追加末尾 "|"，避免与 "||" 行分隔符拼接成 "|||" 导致解析列错位
+        if (safeDefault.isEmpty()) {
+            return String.format("%s|%s|%s|%s|%s", name, type, location, description, required);
+        }
+        return String.format("%s|%s|%s|%s|%s|%s", name, type, location, description, required, safeDefault);
+    }
 }

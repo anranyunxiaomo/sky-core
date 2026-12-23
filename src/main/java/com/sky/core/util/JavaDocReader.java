@@ -5,6 +5,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.ref.SoftReference;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -23,10 +24,21 @@ import org.slf4j.LoggerFactory;
 public class JavaDocReader {
 
     private static final String SRC_FOLDER = "src/main/java";
-    private static final java.util.Map<Class<?>, List<String>> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long MAX_SOURCE_BYTES = 512L * 1024L;
+    private static final int MAX_SOURCE_LINES = 5000;
+    // 使用弱键（防 DevTools/动态 ClassLoader Metaspace 泄漏）+ 软值（防堆内存 OOM）
+    private static final java.util.Map<Class<?>, SoftReference<List<String>>> CACHE =
+        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     
     // ✅ 性能优化：预编译参数正则表达式
     private static final java.util.regex.Pattern PARAM_PATTERN = java.util.regex.Pattern.compile("@param\\s+(\\w+)\\s+(.*)");
+
+    /**
+     * 清除已缓存的源码行，释放内存并允许重新加载最新注释
+     */
+    public static void clearCache() {
+        CACHE.clear();
+    }
 
     public static String getMethodDescription(Class<?> clazz, Method method) {
         List<String> lines = readSourceLines(clazz);
@@ -38,7 +50,7 @@ public class JavaDocReader {
 
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (line.matches(methodPattern) && !line.trim().startsWith("//") && !line.trim().startsWith("*")) {
+            if (line.contains(methodName) && !line.trim().startsWith("//") && !line.trim().startsWith("*") && line.matches(methodPattern)) {
                 return extractCommentBlock(lines, i, false);
             }
         }
@@ -55,7 +67,7 @@ public class JavaDocReader {
 
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (line.matches(methodPattern) && !line.trim().startsWith("//") && !line.trim().startsWith("*")) {
+            if (line.contains(methodName) && !line.trim().startsWith("//") && !line.trim().startsWith("*") && line.matches(methodPattern)) {
                 String fullComment = extractCommentBlock(lines, i, true);
                 if (fullComment == null) return null;
                 // 按参数名精确匹配 @param <name> <desc>
@@ -80,8 +92,8 @@ public class JavaDocReader {
 
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            // 确保这是一个字段声明（基本检查）
-            if (line.matches(fieldPattern) && !line.trim().startsWith("//") && !line.trim().startsWith("*") && !line.trim().startsWith("return")) {
+            // 先通过 contains 预过滤，避免对不相关行编译正则消耗 CPU
+            if (line.contains(fieldName) && !line.trim().startsWith("//") && !line.trim().startsWith("*") && !line.trim().startsWith("return") && line.matches(fieldPattern)) {
                 return extractCommentBlock(lines, i, false);
             }
         }
@@ -104,11 +116,17 @@ public class JavaDocReader {
     }
 
     /**
-     * 核心读取逻辑：双模式支持
+     * 核心读取逻辑：双模式支持（软引用防 OOM）
      */
     private static List<String> readSourceLines(Class<?> clazz) {
-        // 使用 computeIfAbsent 保证线程安全（避免 Check-Then-Act 竞争条件）
-        return CACHE.computeIfAbsent(clazz, k -> loadSourceLines(k));
+        SoftReference<List<String>> ref = CACHE.get(clazz);
+        List<String> cached = (ref != null) ? ref.get() : null;
+        if (cached != null) {
+            return cached;
+        }
+        List<String> loaded = loadSourceLines(clazz);
+        CACHE.put(clazz, new SoftReference<>(loaded));
+        return loaded;
     }
     
     /**
@@ -122,9 +140,9 @@ public class JavaDocReader {
 
         List<String> lines = null;
 
-        // 1. 尝试本地文件系统 (Dev 模式)
+        // 1. 尝试本地文件系统 (Dev 模式，超过 512KB 自动跳过防止大文件占用堆内存)
         File sourceFile = new File(SRC_FOLDER + File.separator + relativePath);
-        if (sourceFile.exists()) {
+        if (sourceFile.exists() && sourceFile.length() <= MAX_SOURCE_BYTES) {
             try {
                 lines = Files.readAllLines(sourceFile.toPath(), StandardCharsets.UTF_8);
             } catch (IOException e) {
@@ -132,21 +150,21 @@ public class JavaDocReader {
             }
         }
 
-        // 2. 尝试 Classpath 资源 (Prod 模式 - 需要打包源码)
+        // 2. 尝试 Classpath 资源 (Prod 模式 - 需要打包源码，限制最大行数防大文件内存膨胀)
         if (lines == null) {
             try (InputStream is = clazz.getResourceAsStream("/" + relativePath)) {
                 if (is != null) {
                     lines = new ArrayList<>();
                     try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
                         String line;
-                        while ((line = reader.readLine()) != null) {
+                        while ((line = reader.readLine()) != null && lines.size() < MAX_SOURCE_LINES) {
                             lines.add(line);
                         }
                     }
                 }
-                } catch (IOException e) {
-                    LoggerFactory.getLogger(JavaDocReader.class).warn("Failed to load source for class {}", clazz.getName(), e);
-                }
+            } catch (IOException e) {
+                LoggerFactory.getLogger(JavaDocReader.class).warn("Failed to load source for class {}", clazz.getName(), e);
+            }
         }
         
         // 返回结果，如果为 null 则返回空列表（更安全）

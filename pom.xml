@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>io.github.anranyunxiaomo</groupId>
 	<artifactId>sky-core</artifactId>
-	<version>2.0.0</version>
+	<version>2.0.1</version>
 	<name>sky-core</name>
 	<description>Sky Core Framework for Spring Boot</description>
 	<url>https://github.com/anranyunxiaomo/sky-core</url>
@@ -46,13 +46,6 @@
 			<artifactId>spring-boot-starter-web</artifactId>
 			<scope>provided</scope>
 		</dependency>
-
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-thymeleaf</artifactId>
-		</dependency>
-
-
 	</dependencies>
 
 
@@ -84,9 +77,13 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
-				<configuration>
-					<classifier>exec</classifier>
-				</configuration>
+				<executions>
+					<!-- 仅保留 spring-boot:run 供本地调试，禁用二方库无意义的 repackage -->
+					<execution>
+						<id>repackage</id>
+						<phase>none</phase>
+					</execution>
+				</executions>
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
@@ -107,8 +104,9 @@
 				<artifactId>maven-jar-plugin</artifactId>
 				<version>3.3.0</version>
 				<configuration>
-					<!-- 打包为依赖 JAR 时物理剔除本地演示类与本地配置，防止污染接入方项目 -->
+					<!-- 打包为依赖 JAR 时物理剔除本地启动类、演示类与本地配置，彻底杜绝污染宿主项目 -->
 					<excludes>
+						<exclude>com/sky/core/SkyCoreApplication*.class</exclude>
 						<exclude>com/sky/core/controller/DemoController*.class</exclude>
 						<exclude>application.yml</exclude>
 					</excludes>

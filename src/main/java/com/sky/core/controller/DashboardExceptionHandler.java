@@ -3,6 +3,8 @@ package com.sky.core.controller;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
@@ -26,7 +28,9 @@ import java.util.Map;
  * @author Sky Team
  * @since 1.0.0
  */
+@Component("skyCoreDashboardExceptionHandler")
 @ControllerAdvice(basePackages = "com.sky.core")
+@ConditionalOnProperty(prefix = "sky.core", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class DashboardExceptionHandler {
     
     private static final Logger logger = LoggerFactory.getLogger(DashboardExceptionHandler.class);

@@ -13,6 +13,12 @@ export function escapeHtml(str) {
 }
 
 export function normalizeContextPath() {
+    // 优先基于浏览器当前路径推导反代前缀（兼容 Nginx 剥离前缀如 /api/news/swagger-ui.html）
+    const pathname = window.location.pathname || '/';
+    const stripped = pathname.replace(/\/(swagger-ui\.html|api-dashboard)\/?$/, '');
+    if (stripped) {
+        return stripped.endsWith('/') ? stripped : `${stripped}/`;
+    }
     const raw = typeof window.SKY_CTX === 'string' ? window.SKY_CTX : '/';
     return raw.endsWith('/') ? raw : `${raw}/`;
 }
@@ -64,37 +70,36 @@ export function kvListToJson(kvPairs) {
 
 export function formatBytes(bytes) {
     if (!bytes || bytes <= 0) return '0 B';
-    if (bytes < 1024) return `${bytes} B`;
-    return `${(bytes / 1024).toFixed(2)} KB`;
+    return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(2)} KB`;
 }
-
 export function extractFirstLine(text, fallback = '') {
     if (!text) return fallback;
-    const first = String(text).split(/\r?\n/).map((s) => s.trim()).find(Boolean);
-    return first || fallback;
+    return String(text).split(/\r?\n/).map((s) => s.trim()).find(Boolean) || fallback;
 }
-
 export function normalizeMethod(rawMethod) {
     const clean = String(rawMethod || 'GET').replace(/[\[\]\s]/g, '').split(',')[0].toUpperCase();
     return ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(clean) ? clean : 'GET';
 }
 
 export function highlightJson(jsonText) {
-    const escaped = escapeHtml(jsonText);
-    return escaped.replace(
-        /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
-        (match) => {
-            let cls = 'json-number';
-            if (match.startsWith('"')) {
-                cls = match.endsWith(':') ? 'json-key' : 'json-string';
-            } else if (/true|false/.test(match)) {
-                cls = 'json-boolean';
-            } else if (match === 'null') {
-                cls = 'json-null';
-            }
-            return `<span class="${cls}">${match}</span>`;
-        }
-    );
+    // 先在原始 JSON 文本上匹配 Token，再在输出阶段对每个片段 escapeHtml，避免 &quot; 破坏引号正则
+    const raw = String(jsonText ?? '');
+    const tokenRe = /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g;
+    let out = '';
+    let last = 0;
+    let m;
+    while ((m = tokenRe.exec(raw)) !== null) {
+        if (m.index > last) out += escapeHtml(raw.slice(last, m.index));
+        const match = m[0];
+        let cls = 'json-number';
+        if (match.startsWith('"')) cls = match.endsWith(':') ? 'json-key' : 'json-string';
+        else if (match === 'true' || match === 'false') cls = 'json-boolean';
+        else if (match === 'null') cls = 'json-null';
+        out += `<span class="${cls}">${escapeHtml(match)}</span>`;
+        last = tokenRe.lastIndex;
+    }
+    if (last < raw.length) out += escapeHtml(raw.slice(last));
+    return out;
 }
 
 export function generateMockFromTemplate(tpl) {
@@ -225,8 +230,8 @@ export async function copyToClipboard(text, successMsg = '已复制到剪贴板'
 export function parseDetailedParams(raw) {
     if (!raw) return [];
     return raw.split('||').filter(Boolean).map((item) => {
-        const [name = '', type = '-', location = 'Query', desc = '-'] = item.split('|');
-        return { name, type, location, desc };
+        const [name = '', type = '-', location = 'Query', desc = '-', req = '', defVal = ''] = item.split('|');
+        return { name, type, location, desc, required: req === 'true', defaultValue: defVal };
     });
 }
 
@@ -238,11 +243,15 @@ export function buildEndpointDocHtml(ep) {
     });
 
     const reqHtml = reqParams.length
-        ? `<table class="doc-table"><thead><tr><th>参数名</th><th>位置</th><th>类型</th><th>说明</th></tr></thead><tbody>${reqParams.map((p) => `<tr><td class="mono">${escapeHtml(p.name)}</td><td>${escapeHtml(p.location)}</td><td><span class="type-pill">${escapeHtml(p.type)}</span></td><td>${escapeHtml(p.desc)}</td></tr>`).join('')}</tbody></table>`
+        ? `<table class="doc-table doc-table-req"><thead><tr><th>参数名</th><th>位置</th><th>类型</th><th>必填</th><th>说明</th></tr></thead><tbody>${reqParams.map((p) => {
+            const reqTag = p.required ? '<span style="color:#dc2626;font-weight:600;">* 必填</span>' : '<span style="color:var(--text-muted);">可选</span>';
+            const defNote = p.defaultValue ? ` <span class="type-pill">默认: ${escapeHtml(p.defaultValue)}</span>` : '';
+            return `<tr><td class="mono">${escapeHtml(p.name)}</td><td>${escapeHtml(p.location)}</td><td><span class="type-pill" title="${escapeHtml(p.type)}">${escapeHtml(p.type)}</span></td><td>${reqTag}</td><td>${escapeHtml(p.desc)}${defNote}</td></tr>`;
+        }).join('')}</tbody></table>`
         : '<p style="color:var(--text-muted); font-size:12.5px;">无显式请求参数</p>';
 
     const respHtml = respFields.length
-        ? `<table class="doc-table"><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody>${respFields.map((f) => `<tr><td class="mono">${escapeHtml(f.name)}</td><td><span class="type-pill">${escapeHtml(f.type)}</span></td><td>${escapeHtml(f.desc)}</td></tr>`).join('')}</tbody></table>`
+        ? `<table class="doc-table doc-table-resp"><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody>${respFields.map((f) => `<tr><td class="mono">${escapeHtml(f.name)}</td><td><span class="type-pill" title="${escapeHtml(f.type)}">${escapeHtml(f.type)}</span></td><td>${escapeHtml(f.desc)}</td></tr>`).join('')}</tbody></table>`
         : `<p style="color:var(--text-muted); font-size:12.5px;">返回类型：<span class="type-pill">${escapeHtml(ep.returnType || 'void')}</span></p>`;
 
     return `<div class="section-bar"><span class="section-label">请求参数</span></div>${reqHtml}<div class="section-bar"><span class="section-label">响应结构</span></div>${respHtml}`;

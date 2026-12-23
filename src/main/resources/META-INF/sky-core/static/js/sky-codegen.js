@@ -2,7 +2,7 @@
  * Sky Core 代码生成与协议导出模块
  * 负责 Axios 调用代码生成、Postman Collection v2.1 导出与响应 Token 智能提取
  */
-import { normalizeMethod, resolveUrl } from './sky-utils.js?v=9';
+import { normalizeMethod, parseDetailedParams, resolveUrl } from './sky-utils.js?v=32';
 
 const TOKEN_KEYS = ['token', 'accesstoken', 'access_token', 'jwt', 'id_token', 'auth_token'];
 
@@ -86,4 +86,33 @@ export function buildPostmanCollection({ title, host, controllerGroups }) {
         },
         item: folders
     }, null, 2);
+}
+
+export function buildFullMarkdown({ title, host, controllerGroups }) {
+    const lines = [`# ${title || 'Sky Core API 接口文档'}`, '', `> 生成时间：${new Date().toLocaleString()} | Base URL：\`${host || window.location.origin}\``, ''];
+    Object.entries(controllerGroups || {}).forEach(([groupName, endpoints]) => {
+        const modTitle = groupName.split(/\r?\n/)[0].trim() || groupName;
+        lines.push(`## ${modTitle}`, '');
+        (endpoints || []).forEach((ep) => {
+            const method = normalizeMethod(ep.method);
+            const epTitle = (ep.description || ep.function || ep.path).split(/\r?\n/)[0].trim();
+            lines.push(`### ${epTitle}`, '', `- **方法**：\`${method}\``, `- **路径**：\`${ep.path || ep.url}\``, '');
+            const params = parseDetailedParams(ep.requestParamsDetailed);
+            if (params.length) {
+                lines.push('| 参数名 | 位置 | 类型 | 必填 | 说明 |', '| --- | --- | --- | --- | --- |');
+                params.forEach((p) => {
+                    const def = p.defaultValue ? `（默认：${p.defaultValue}）` : '';
+                    lines.push(`| \`${p.name}\` | ${p.location} | \`${p.type}\` | ${p.required ? '是' : '否'} | ${p.desc}${def} |`);
+                });
+                lines.push('');
+            }
+            if (ep.bodyTemplate) {
+                lines.push('**请求体示例**', '```json', ep.bodyTemplate, '```', '');
+            }
+            if (ep.responseBodyTemplate && ep.responseBodyTemplate !== '{}') {
+                lines.push('**响应示例**', '```json', ep.responseBodyTemplate, '```', '');
+            }
+        });
+    });
+    return lines.join('\n');
 }

@@ -1,8 +1,8 @@
 /**
  * Sky Core 左侧分组导航与搜索过滤模块
  */
-import { extractFirstLine, normalizeMethod } from './sky-utils.js?v=14';
-import { getAllDrafts, getEndpointKey, getFavorites, isFavorite, toggleFavorite } from './sky-storage.js?v=14';
+import { extractFirstLine, normalizeMethod } from './sky-utils.js?v=32';
+import { getAllDrafts, getEndpointKey, getFavorites, isFavorite, toggleFavorite } from './sky-storage.js?v=32';
 
 export class SidebarView {
     constructor({ listEl, statsEl, onSelect }) {
@@ -13,6 +13,18 @@ export class SidebarView {
         this.activeKey = '';
         this.keyword = '';
         this.methodFilter = 'ALL';
+        this.allCollapsed = false;
+        if (this.statsEl) {
+            this.statsEl.style.cursor = 'pointer';
+            this.statsEl.title = '点击一键全部折叠 / 展开分组';
+            this.statsEl.onclick = () => this.toggleAllGroups();
+        }
+    }
+
+    toggleAllGroups() {
+        this.allCollapsed = !this.allCollapsed;
+        Object.keys(this.groups).forEach((g) => localStorage.setItem(`sky_group_${g}`, this.allCollapsed ? 'collapsed' : 'expanded'));
+        this.render();
     }
 
     setData(controllerGroups) {

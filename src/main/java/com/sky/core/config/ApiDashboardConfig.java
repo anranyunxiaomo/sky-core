@@ -1,33 +1,36 @@
 package com.sky.core.config;
 
-import org.springframework.context.annotation.ComponentScan;
+import com.sky.core.controller.ApiDashboardController;
+import com.sky.core.controller.DashboardExceptionHandler;
+import com.sky.core.controller.SwaggerCompatController;
+import com.sky.core.service.ApiMetadataService;
+import com.sky.core.service.MarkdownExportService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
 
 /**
  * API Dashboard 自动配置类
  * <p>
- * 通过 {@code @EnableApiDashboard} 注解自动导入，负责扫描并注册 Dashboard 相关的组件：
- * <ul>
- *   <li>控制器（ApiDashboardController）</li>
- *   <li>Web 配置（WebConfig - CORS 设置）</li>
- *   <li>异常处理器（DashboardExceptionHandler）</li>
- * </ul>
+ * 采用显式 {@link Import} 白名单注册组件，彻底消除启动期 Classpath 扫描开销；
+ * 仅在 Servlet Web 应用且 {@code sky.core.enabled=true}（默认）时激活，
+ * 非 Web / WebFlux 宿主或显式关闭时 0 Bean 注册、彻底零侵入。
  * </p>
- * 
+ *
  * @see com.sky.core.annotation.EnableApiDashboard
  * @since 1.0.0
  */
-@Configuration
-@ComponentScan(
-    basePackages = {
-        "com.sky.core.controller",  // Dashboard 与 Swagger 兼容控制器
-        "com.sky.core.config"       // Web 配置（CORS）
-    },
-    excludeFilters = @ComponentScan.Filter(
-        type = FilterType.REGEX,
-        pattern = "com\\.sky\\.core\\.controller\\.DemoController"
-    )
-)
+@Configuration("skyCoreApiDashboardConfig")
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnProperty(prefix = "sky.core", name = "enabled", havingValue = "true", matchIfMissing = true)
+@Import({
+    WebConfig.class,
+    ApiDashboardController.class,
+    SwaggerCompatController.class,
+    DashboardExceptionHandler.class,
+    ApiMetadataService.class,
+    MarkdownExportService.class
+})
 public class ApiDashboardConfig {
 }

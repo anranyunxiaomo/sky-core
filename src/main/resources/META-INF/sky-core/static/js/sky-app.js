@@ -2,22 +2,25 @@
  * Sky Core 仪表盘主入口
  * 负责初始化、配置与本地存储中心、环境预设切换与全局快捷键
  */
-import { copyToClipboard, normalizeContextPath, parseHeadersText, showToast } from './sky-utils.js?v=14';
-import { fetchApiMetadata, refreshServerCache } from './sky-client.js?v=15';
+import { copyToClipboard, normalizeContextPath, normalizeMethod, parseHeadersText, showToast } from './sky-utils.js?v=32';
+import { fetchApiMetadata, refreshServerCache } from './sky-client.js?v=32';
 import {
-    addHostPreset, clearStoredData, exportAllConfig, getGlobalHeadersRaw,
-    getHistoryTtlDays, getHostPresets, getSavedHost, getStorageStats,
-    importAllConfig, removeHostPreset, saveGlobalHeadersRaw, saveHistoryTtlDays, saveHost
-} from './sky-storage.js?v=14';
-import { SidebarView } from './sky-sidebar.js?v=14';
-import { WorkspaceView } from './sky-workspace.js?v=14';
-import { runExportPostman, runFormatJson } from './sky-actions.js?v=14';
+    addHostPreset, clearStoredData, exportAllConfig, getEndpointKey, getGlobalHeadersRaw,
+    getHistoryTtlDays, getHostPresets, getLastActiveKey, getSavedHost, getStorageStats,
+    importAllConfig, removeHostPreset, saveGlobalHeadersRaw, saveHistoryTtlDays, saveHost, saveLastActiveKey
+} from './sky-storage.js?v=32';
+import { SidebarView } from './sky-sidebar.js?v=32';
+import { WorkspaceView } from './sky-workspace.js?v=32';
+import { runExportFullMarkdown, runExportPostman, runFormatJson } from './sky-actions.js?v=32';
+import { bindSplitResizer } from './sky-enhance.js?v=32';
+import { bindEnvQuickSwitcher, bindResponseExpand, QuickTabsBar } from './sky-quickbar.js?v=32';
 
 function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
 function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
 function closeAllModals() {
     document.querySelectorAll('.modal-backdrop').forEach((el) => el.classList.add('hidden'));
     document.getElementById('history-popover')?.classList.add('hidden');
+    document.getElementById('env-popover')?.classList.add('hidden');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -32,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const presetContainer = document.getElementById('host-presets');
     const statsLabel = document.getElementById('storage-stats-label');
 
-    let activeHost = getSavedHost() || window.SKY_BASE_URL || '';
+    let activeHost = getSavedHost() || window.SKY_BASE_URL || normalizeContextPath().replace(/\/$/, '');
     let allEndpoints = [];
     let latestGroups = {};
 
@@ -46,17 +49,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const renderPresets = () => {
         const presets = getHostPresets();
         presetContainer.innerHTML = '';
-        presets.forEach((url) => {
+        presets.forEach((preset) => {
             const chip = document.createElement('div');
             chip.className = 'btn btn-sm';
-            chip.innerHTML = `<span class="mono">${url}</span><span data-del="1" style="color:var(--text-muted); margin-left:4px;">×</span>`;
+            const hasHdr = preset.headers && preset.headers.trim();
+            chip.title = hasHdr ? '点击切换该环境的 Host 与关联 Headers' : '点击切换 Host';
+            chip.innerHTML = `<span class="mono">${preset.url}${hasHdr ? ' · H' : ''}</span><span data-del="1" style="color:var(--text-muted); margin-left:4px;">×</span>`;
             chip.onclick = (e) => {
                 if (e.target.dataset.del) {
-                    removeHostPreset(url);
+                    removeHostPreset(preset.url);
                     renderPresets();
                     return;
                 }
-                inputHost.value = url;
+                inputHost.value = preset.url;
+                if (preset.headers) inputHeaders.value = preset.headers;
+                showToast('已载入环境配置，点击保存生效');
             };
             presetContainer.appendChild(chip);
         });
@@ -91,14 +98,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    const selectAndSyncHash = (ep) => {
+        sidebar.setActive(ep);
+        workspace.selectEndpoint(ep);
+        quickTabs.open(ep);
+        sidebarEl.classList.remove('open');
+        saveLastActiveKey(getEndpointKey(ep));
+        const hash = `#${normalizeMethod(ep.method)}:${ep.path || ep.url || ''}`;
+        if (window.location.hash !== hash) history.replaceState(null, '', hash);
+    };
+
+    const quickTabs = new QuickTabsBar({
+        barEl: document.getElementById('ep-tabs-bar'),
+        onSelect: selectAndSyncHash
+    });
+
     const sidebar = new SidebarView({
         listEl: document.getElementById('sidebar-list'),
         statsEl: document.getElementById('sidebar-stats'),
-        onSelect: (ep) => {
-            sidebar.setActive(ep);
-            workspace.selectEndpoint(ep);
-            sidebarEl.classList.remove('open');
-        }
+        onSelect: selectAndSyncHash
     });
 
     const loadMetadata = async () => {
@@ -109,10 +127,13 @@ document.addEventListener('DOMContentLoaded', () => {
             latestGroups = data.controllerGroups || {};
             sidebar.setData(latestGroups);
             allEndpoints = Object.values(latestGroups).flat();
-            const firstGroup = Object.values(data.controllerGroups || {}).find((list) => list && list.length);
-            if (firstGroup && !workspace.currentEp) {
-                sidebar.setActive(firstGroup[0]);
-                workspace.selectEndpoint(firstGroup[0]);
+            quickTabs.setEndpoints(allEndpoints);
+            if (!workspace.currentEp && allEndpoints.length) {
+                const rawHash = decodeURIComponent(window.location.hash || '').slice(1);
+                const hashMatch = rawHash && allEndpoints.find((ep) => `${normalizeMethod(ep.method)}:${ep.path || ep.url}` === rawHash);
+                const lastKey = getLastActiveKey();
+                const lastMatch = !hashMatch && lastKey && allEndpoints.find((ep) => getEndpointKey(ep) === lastKey);
+                selectAndSyncHash(hashMatch || lastMatch || allEndpoints[0]);
             }
         } catch (err) {
             sidebar.renderError(err.message, loadMetadata);
@@ -120,6 +141,12 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     searchInput.addEventListener('input', () => sidebar.setKeyword(searchInput.value));
+    searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            const firstItem = document.querySelector('#sidebar-list .nav-item');
+            if (firstItem) { firstItem.click(); searchInput.blur(); }
+        }
+    });
     document.querySelectorAll('[data-method-filter]').forEach((btn) => {
         btn.onclick = () => {
             document.querySelectorAll('[data-method-filter]').forEach((b) => b.classList.toggle('active', b === btn));
@@ -127,15 +154,45 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     });
     document.getElementById('btn-export-postman').onclick = () => runExportPostman('Sky Core API', activeHost, latestGroups);
+    document.getElementById('btn-export-full-md').onclick = () => runExportFullMarkdown('Sky Core API', activeHost, latestGroups);
     document.getElementById('btn-mobile-menu').onclick = () => sidebarEl.classList.toggle('open');
-    document.getElementById('btn-env-chip').onclick = openConfigCenter;
     btnOpenSettings.onclick = openConfigCenter;
+
+    bindEnvQuickSwitcher({
+        chipEl: document.getElementById('btn-env-chip'),
+        popoverEl: document.getElementById('env-popover'),
+        getActiveHost: () => activeHost,
+        onSwitchEnv: (url, headers) => {
+            activeHost = url;
+            saveHost(activeHost);
+            if (headers && headers.trim()) saveGlobalHeadersRaw(headers);
+            updateTopbarState();
+            workspace.syncHostChange();
+        },
+        onOpenConfig: openConfigCenter
+    });
+
+    const respExpander = bindResponseExpand(document.getElementById('btn-expand-resp'), document.getElementById('workbench-split'));
+    const runRefreshApis = async (btn) => {
+        if (btn) btn.disabled = true;
+        try {
+            await refreshServerCache();
+            await loadMetadata();
+            showToast('后端接口列表已刷新');
+        } catch (err) {
+            showToast(err.message);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    };
+    const btnRefreshSidebar = document.getElementById('btn-refresh-apis');
+    if (btnRefreshSidebar) btnRefreshSidebar.onclick = () => runRefreshApis(btnRefreshSidebar);
 
     document.getElementById('btn-add-preset').onclick = () => {
         if (!inputHost.value.trim()) return showToast('请先输入 Host 地址');
-        addHostPreset(inputHost.value.trim());
+        addHostPreset(inputHost.value.trim(), inputHeaders.value);
         renderPresets();
-        showToast('已保存环境预设');
+        showToast('已保存环境预设（含当前 Headers）');
     };
 
     document.getElementById('btn-format-global-headers').onclick = () => runFormatJson(inputHeaders);
@@ -153,19 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btn-copy-swagger').onclick = () => copyToClipboard(inputSwaggerUrl.value, 'Swagger 地址已复制');
 
-    document.getElementById('btn-refresh-cache').onclick = async (e) => {
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        try {
-            await refreshServerCache();
-            await loadMetadata();
-            showToast('后端接口缓存已刷新');
-        } catch (err) {
-            showToast(err.message);
-        } finally {
-            btn.disabled = false;
-        }
-    };
+    document.getElementById('btn-refresh-cache').onclick = (e) => runRefreshApis(e.currentTarget);
 
     document.getElementById('btn-export-config').onclick = () => {
         const blob = new Blob([exportAllConfig()], { type: 'application/json' });
@@ -219,9 +264,11 @@ document.addEventListener('DOMContentLoaded', () => {
             workspace.sendCurrentRequest();
         } else if (e.key === 'Escape') {
             closeAllModals();
+            if (respExpander) respExpander.collapse();
         }
     });
 
+    bindSplitResizer(document.getElementById('workbench-split'), document.getElementById('split-resizer'));
     updateTopbarState();
     loadMetadata();
 });

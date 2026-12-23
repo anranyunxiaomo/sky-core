@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<html lang="zh-CN">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>天枢 · Sky Core</title>
-    <link rel="icon" th:href="@{/webjars/sky-core/images/sky-logo.png}">
-    <link rel="stylesheet" th:href="@{/webjars/sky-core/css/sky-tokens.css?v=15}">
-    <link rel="stylesheet" th:href="@{/webjars/sky-core/css/sky-layout.css?v=15}">
-    <link rel="stylesheet" th:href="@{/webjars/sky-core/css/sky-components.css?v=15}">
-    <script th:inline="javascript">
-        window.SKY_CTX = /*[[@{/}]]*/ '/';
-        window.SKY_BASE_URL = /*[[${baseUrl}]]*/ '';
+    <link rel="icon" href="webjars/sky-core/images/sky-logo.png">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-tokens.css?v=32">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-layout.css?v=32">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-components.css?v=32">
+    <script>
+        window.SKY_CTX = '__SKY_CTX__';
+        window.SKY_BASE_URL = '__SKY_BASE_URL__';
     </script>
 </head>
 
@@ -21,21 +21,20 @@
         <header class="topbar">
             <div class="topbar-brand">
                 <button id="btn-mobile-menu" class="btn btn-icon mobile-menu-btn" type="button" aria-label="展开目录">☰</button>
-                <img class="brand-logo" th:src="@{/webjars/sky-core/images/sky-logo.png}" alt="Sky Core">
+                <img class="brand-logo" src="webjars/sky-core/images/sky-logo.png" alt="Sky Core">
                 <span class="brand-title">天枢</span>
             </div>
-
             <div class="topbar-search">
                 <svg class="icon" viewBox="0 0 24 24" style="color:var(--text-muted)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 <input id="api-search" class="search-input" type="text" placeholder="搜索接口路径、方法或名称...">
                 <span class="kbd-hint">⌘K</span>
             </div>
-
-            <div class="topbar-actions">
-                <button id="btn-env-chip" class="env-chip mono" type="button" title="点击修改目标服务地址与环境预设">
+            <div class="topbar-actions" style="position:relative;">
+                <button id="btn-env-chip" class="env-chip mono" type="button" title="点击快速切换服务环境">
                     <span class="env-dot"></span>
                     <span id="env-host-label" class="env-text">当前站点</span>
                 </button>
+                <div id="env-popover" class="env-popover hidden"></div>
                 <button id="btn-open-settings" class="btn" type="button">
                     <svg class="icon" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
                     <span>配置与存储</span>
@@ -48,7 +47,10 @@
             <aside id="sidebar" class="sidebar">
                 <div class="sidebar-header">
                     <span>接口目录</span>
-                    <span id="sidebar-stats" class="mono">0</span>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span id="sidebar-stats" class="mono">0</span>
+                        <button id="btn-refresh-apis" class="btn btn-ghost btn-icon btn-sm" type="button" title="刷新后端接口缓存" aria-label="刷新接口" style="width:22px; height:22px; font-size:12px;">↻</button>
+                    </div>
                 </div>
                 <div class="method-filter-bar">
                     <button class="filter-pill active" data-method-filter="ALL" type="button">全部</button>
@@ -69,6 +71,7 @@
                 </div>
 
                 <div id="stage-workspace" class="hidden" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+                    <div id="ep-tabs-bar" class="ep-tabs-bar hidden"></div>
                     <!-- 一体化接口头部与请求地址栏 -->
                     <section class="endpoint-banner">
                         <div class="banner-top">
@@ -78,13 +81,16 @@
                             </div>
                             <div class="banner-actions">
                                 <span id="save-status" class="save-indicator"></span>
-                                <button id="btn-fill-mock" class="btn btn-ghost btn-sm" type="button">Mock 填充</button>
-                                <button id="btn-gen-ts" class="btn btn-ghost btn-sm" type="button">TS</button>
-                                <button id="btn-copy-axios" class="btn btn-ghost btn-sm" type="button">Axios</button>
-                                <button id="btn-copy-curl" class="btn btn-ghost btn-sm" type="button">cURL</button>
-                                <button id="btn-export-md" class="btn btn-ghost btn-sm" type="button">导出 MD</button>
-                                <button id="btn-reset-draft" class="btn btn-ghost btn-sm" type="button" title="重置为接口默认模板">重置</button>
-                                <button id="btn-history" class="btn btn-ghost btn-sm" type="button">历史</button>
+                                <div class="action-cluster">
+                                    <button id="btn-fill-mock" class="btn btn-ghost btn-sm" type="button" title="按模板生成请求 Mock 数据">Mock</button>
+                                    <button id="btn-gen-ts" class="btn btn-ghost btn-sm" type="button" title="生成 TypeScript 接口定义">TS</button>
+                                    <button id="btn-copy-axios" class="btn btn-ghost btn-sm" type="button" title="复制 Axios 请求代码">Axios</button>
+                                    <button id="btn-copy-curl" class="btn btn-ghost btn-sm" type="button" title="复制 cURL 命令">cURL</button>
+                                    <button id="btn-export-md" class="btn btn-ghost btn-sm" type="button" title="导出单接口 Markdown">MD</button>
+                                    <span class="action-divider"></span>
+                                    <button id="btn-reset-draft" class="btn btn-ghost btn-sm" type="button" title="重置为接口默认模板">重置</button>
+                                    <button id="btn-history" class="btn btn-ghost btn-sm" type="button" title="查看请求历史">历史</button>
+                                </div>
                                 <div id="history-popover" class="history-popover hidden"></div>
                             </div>
                         </div>
@@ -116,8 +122,8 @@
                         </div>
                     </section>
 
-                    <!-- 左右分屏：左请求与文档 / 右实时响应 -->
-                    <div class="workbench-split">
+                    <!-- 左右分屏：左请求与文档 / 可拖拽中线 / 右实时响应 -->
+                    <div id="workbench-split" class="workbench-split">
                         <section class="split-pane">
                             <div class="pane-header">
                                 <div class="tab-list">
@@ -134,6 +140,7 @@
                                         <button id="btn-add-kv" class="btn btn-sm" type="button">+ 参数</button>
                                         <button id="btn-add-file" class="btn btn-sm hidden" type="button">+ 文件</button>
                                         <button id="btn-format-json" class="btn btn-sm hidden" type="button">格式化</button>
+                                        <button id="btn-minify-json" class="btn btn-sm hidden" type="button">压缩</button>
                                         <div class="segmented">
                                             <button class="seg-btn active" data-body-mode="form" type="button">Form/Query</button>
                                             <button class="seg-btn" data-body-mode="json" type="button">JSON</button>
@@ -173,6 +180,8 @@
                             </div>
                         </section>
 
+                        <div id="split-resizer" class="split-resizer" title="拖拽调节左右宽度，双击复位"></div>
+
                         <section class="split-pane">
                             <div class="pane-header">
                                 <div class="status-meta">
@@ -181,18 +190,22 @@
                                     <span id="res-size" class="mono">0 B</span>
                                 </div>
                                 <div class="section-actions">
+                                    <input id="res-search" class="res-search-input" type="text" placeholder="过滤响应..." title="高亮搜索响应内容">
                                     <button id="btn-set-token" class="btn btn-ghost btn-sm" type="button" title="提取响应中的 Token 写入全局 Authorization">Token</button>
                                     <button id="btn-mock-resp" class="btn btn-ghost btn-sm" type="button" title="生成模拟响应数据">模拟</button>
                                     <button id="btn-copy-resp" class="btn btn-ghost btn-sm" type="button" title="复制响应内容">复制</button>
+                                    <button id="btn-expand-resp" class="btn btn-ghost btn-sm" type="button" title="全屏放大查看响应">放大</button>
                                     <div class="segmented">
                                         <button class="seg-btn active" data-res-tab="body" type="button">响应体</button>
                                         <button class="seg-btn" data-res-tab="headers" type="button">响应头</button>
+                                        <button class="seg-btn" data-res-tab="request" type="button">实际请求</button>
                                     </div>
                                 </div>
                             </div>
                             <div class="pane-scroll">
                                 <pre id="res-body" class="response-pre">点击「发送」或按 ⌘+Enter 发起请求，响应结果将自动保存并在此展示。</pre>
                                 <pre id="res-headers" class="response-pre hidden">暂无响应头信息。</pre>
+                                <div id="res-request" class="actual-req-box hidden"></div>
                             </div>
                         </section>
                     </div>
@@ -234,7 +247,6 @@
                         <button id="btn-refresh-cache" class="btn btn-sm" type="button">刷新缓存</button>
                     </div>
                 </div>
-
                 <div class="config-block">
                     <div class="section-bar" style="margin-bottom:0;">
                         <span class="section-label">请求历史自动清理周期</span>
@@ -248,14 +260,13 @@
                 </div>
 
                 <div class="config-block">
-                    <div class="section-bar" style="margin-bottom:0;">
-                        <span id="storage-stats-label" class="section-label">本地存储：0 个接口草稿 · 0 条历史</span>
-                        <div style="display:flex; gap:6px;">
-                            <button id="btn-export-postman" class="btn btn-sm" type="button">导出 Postman</button>
-                            <button id="btn-export-config" class="btn btn-sm" type="button">导出配置</button>
-                            <button id="btn-import-config" class="btn btn-sm" type="button">导入配置</button>
-                            <button id="btn-clear-storage" class="btn btn-sm btn-danger" type="button">清空存储</button>
-                        </div>
+                    <span id="storage-stats-label" class="section-label">本地存储：0 个接口草稿 · 0 条历史</span>
+                    <div class="config-row">
+                        <button id="btn-export-full-md" class="btn btn-sm" type="button">导出全量 MD</button>
+                        <button id="btn-export-postman" class="btn btn-sm" type="button">导出 Postman</button>
+                        <button id="btn-export-config" class="btn btn-sm" type="button">导出配置</button>
+                        <button id="btn-import-config" class="btn btn-sm" type="button">导入配置</button>
+                        <button id="btn-clear-storage" class="btn btn-sm btn-danger" type="button">清空存储</button>
                     </div>
                     <input id="file-import-config" type="file" accept="application/json" class="hidden">
                 </div>
@@ -284,8 +295,6 @@
     </div>
 
     <div id="sky-toast" class="sky-toast" role="status" aria-live="polite"></div>
-
-    <script type="module" th:src="@{/webjars/sky-core/js/sky-app.js?v=15}"></script>
+    <script type="module" src="webjars/sky-core/js/sky-app.js?v=32"></script>
 </body>
-
 </html>

@@ -3,20 +3,21 @@
  * 负责 Mock 数据填充、模拟响应生成、TypeScript 类型生成与 cURL 导出
  */
 import {
-    buildCurlCommand, copyToClipboard, generateMockFromTemplate,
-    generateTypeScript, kvListToJson, parseHeadersText, renderHistoryPopover, showToast
-} from './sky-utils.js?v=14';
+    buildCurlCommand, copyToClipboard, escapeHtml, generateMockFromTemplate,
+    generateTypeScript, highlightJson, kvListToJson, parseHeadersText, renderHistoryPopover, showToast
+} from './sky-utils.js?v=32';
 import {
     clearHistoryList, deleteHistoryItem, getGlobalHeadersRaw,
     getHistoryList, getHistoryTtlDays, saveGlobalHeadersRaw
-} from './sky-storage.js?v=14';
-import { buildAxiosCode, buildPostmanCollection, extractTokenFromJson } from './sky-codegen.js?v=12';
+} from './sky-storage.js?v=32';
+import { buildAxiosCode, buildFullMarkdown, buildPostmanCollection, extractTokenFromJson } from './sky-codegen.js?v=32';
 
 export function runFillRequestMock(ws) {
     if (!ws.currentEp?.bodyTemplate) return showToast('当前接口无 JSON 请求体模板');
     try {
         ws.setBodyMode('json');
         ws.reqJson.value = JSON.stringify(generateMockFromTemplate(JSON.parse(ws.currentEp.bodyTemplate)), null, 2);
+        ws.reqJson.dispatchEvent(new Event('sky-sync'));
         ws.scheduleSave();
         showToast('已填充 Mock 请求数据');
     } catch { showToast('请求模板解析失败'); }
@@ -97,6 +98,17 @@ export function runExportPostman(title, host, controllerGroups) {
     showToast('已导出 Postman Collection v2.1');
 }
 
+export function runExportFullMarkdown(title, host, controllerGroups) {
+    const md = buildFullMarkdown({ title, host, controllerGroups });
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'sky-core-api-docs.md';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast('已导出全量 Markdown 文档');
+}
+
 export function appendFileInputRow(fileListEl, fieldName = 'file') {
     const row = document.createElement('div');
     row.className = 'kv-row';
@@ -112,9 +124,91 @@ export function collectFileInputRows(fileListEl) {
     })).filter((p) => p.key && p.files && p.files.length);
 }
 
+export function runSyncBodyMode(ws, nextMode) {
+    const isGet = ws.reqMethod.value === 'GET';
+    const targetMode = isGet ? 'form' : nextMode;
+    const prevMode = ws.bodyMode;
+    if (targetMode === 'form' && prevMode === 'json') {
+        const existing = ws.collectKv(ws.kvList);
+        const rawJson = ws.reqJson.value.trim();
+        if (!existing.length && rawJson) {
+            try {
+                const obj = JSON.parse(rawJson);
+                if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                    ws.kvList.innerHTML = '<div class="kv-table-head"><span></span><span>参数名</span><span>参数值</span><span></span></div>';
+                    Object.entries(obj).forEach(([k, v]) => {
+                        const isEmptyObj = v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0;
+                        const strVal = isEmptyObj ? '' : ((v !== null && typeof v === 'object') ? JSON.stringify(v) : String(v ?? ''));
+                        ws.appendKvRow(ws.kvList, k, strVal);
+                    });
+                }
+            } catch { /* 非法 JSON 不强行转换 */ }
+        }
+    } else if (targetMode === 'json' && prevMode === 'form') {
+        const existingKv = ws.collectKv(ws.kvList);
+        if (!ws.reqJson.value.trim() && existingKv.length) {
+            ws.reqJson.value = kvListToJson(existingKv);
+            ws.reqJson.dispatchEvent(new Event('sky-sync'));
+        }
+    }
+    ws.setBodyMode(targetMode);
+    ws.updateUrlPreview();
+    ws.scheduleSave();
+}
+
+export function runSyncMethodProtocol(ws) {
+    const isGet = ws.reqMethod.value === 'GET';
+    document.querySelectorAll('[data-body-mode="json"], [data-body-mode="multipart"]').forEach((b) => b.classList.toggle('hidden', isGet));
+    if (isGet && ws.bodyMode !== 'form') runSyncBodyMode(ws, 'form');
+}
+
+export function runSearchResponse(ws, keyword) {
+    const res = ws.lastResponse;
+    if (!res || !res.text) return;
+    const kw = (keyword || '').trim();
+    if (!kw) {
+        ws.resBody.innerHTML = res.isJson ? highlightJson(res.text) : escapeHtml(res.text);
+        return;
+    }
+    const escapedText = escapeHtml(res.text);
+    const escapedKw = escapeHtml(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escapedKw, 'gi');
+    ws.resBody.innerHTML = escapedText.replace(regex, (m) => `<mark class="res-mark">${m}</mark>`);
+}
+
+export function bindTabIndent(textarea) {
+    if (!textarea) return;
+    textarea.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        e.preventDefault();
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        textarea.value = `${textarea.value.slice(0, start)}  ${textarea.value.slice(end)}`;
+        textarea.dispatchEvent(new Event('sky-sync'));
+        textarea.selectionStart = textarea.selectionEnd = start + 2;
+        textarea.dispatchEvent(new Event('input'));
+    });
+}
+
+export function bindClickCopyJsonValue(resBodyEl) {
+    if (!resBodyEl) return;
+    resBodyEl.addEventListener('click', (e) => {
+        if (window.getSelection && window.getSelection().toString()) return;
+        const target = e.target;
+        if (!target || (!target.classList.contains('json-string') && !target.classList.contains('json-number'))) return;
+        let val = target.textContent || '';
+        if (target.classList.contains('json-string') && val.startsWith('"') && val.endsWith('"')) {
+            try { val = JSON.parse(val); } catch { val = val.slice(1, -1); }
+        }
+        const preview = String(val).length > 24 ? `${String(val).slice(0, 24)}...` : String(val);
+        copyToClipboard(String(val), `已复制值: ${preview}`);
+    });
+}
+
 export function runFormatJson(textarea, onSaved) {
     try {
         textarea.value = JSON.stringify(JSON.parse(textarea.value), null, 2);
+        textarea.dispatchEvent(new Event('sky-sync'));
         if (onSaved) onSaved();
         showToast('JSON 格式化完成');
     } catch (e) { showToast(`JSON 格式错误: ${e.message}`); }
@@ -125,6 +219,7 @@ export function runToggleHeaderMode(ws, mode, silent = false) {
     if (!silent && next === ws.headerMode) return;
     if (!silent && next === 'json') {
         ws.headerJson.value = kvListToJson(ws.collectKv(ws.headerList));
+        ws.headerJson.dispatchEvent(new Event('sky-sync'));
     } else if (!silent && next === 'kv') {
         const raw = ws.headerJson.value.trim();
         if (raw) {
@@ -155,6 +250,7 @@ export function runToggleHistory(ws) {
             ws.reqUrl.value = item.url;
             ws.setBodyMode(item.bodyMode || 'form');
             ws.reqJson.value = item.jsonBody || '';
+            ws.reqJson.dispatchEvent(new Event('sky-sync'));
             if (Array.isArray(item.kvPairs)) {
                 ws.kvList.innerHTML = '';
                 item.kvPairs.forEach((p) => ws.appendKvRow(ws.kvList, p.key, p.value));
