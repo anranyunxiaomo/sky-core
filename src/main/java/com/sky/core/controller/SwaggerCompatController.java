@@ -119,8 +119,7 @@ public class SwaggerCompatController implements DisposableBean {
     @GetMapping(value = {"/v2/api-docs", "/v3/api-docs"}, produces = "application/json;charset=UTF-8")
     @ResponseBody
     public Map<String, Object> apiDocs() {
-        boolean isDev = "dev".equalsIgnoreCase(activeProfile) || "development".equalsIgnoreCase(activeProfile);
-        if (isDev) {
+        if (com.sky.core.util.StringUtils.isDevelopmentProfile(activeProfile)) {
             return getSpecBuilder().build(
                 resolveHandlerMethods(),
                 applicationName,

@@ -2,18 +2,19 @@
  * Sky Core 仪表盘主入口
  * 负责初始化、配置与本地存储中心、环境预设切换与全局快捷键
  */
-import { copyToClipboard, normalizeContextPath, normalizeMethod, parseHeadersText, showToast } from './sky-utils.js?v=32';
-import { fetchApiMetadata, refreshServerCache } from './sky-client.js?v=32';
+import { copyToClipboard, normalizeContextPath, parseHeadersText, showToast } from './sky-utils.js?v=59';
+import { fetchApiMetadata, refreshServerCache } from './sky-client.js?v=59';
 import {
     clearStoredData, exportAllConfig, getActiveEnvId, getEndpointKey, getGlobalHeadersRaw,
     getHistoryTtlDays, getHostPresets, getLastActiveKey, getSavedHost, getStorageStats,
     importAllConfig, saveActiveEnvId, saveGlobalHeadersRaw, saveHistoryTtlDays, saveHost, saveLastActiveKey
-} from './sky-storage.js?v=32';
-import { SidebarView } from './sky-sidebar.js?v=32';
-import { WorkspaceView } from './sky-workspace.js?v=32';
-import { runExportFullMarkdown, runExportPostman, runFormatJson } from './sky-actions.js?v=32';
-import { bindSplitResizer } from './sky-enhance.js?v=32';
-import { bindEnvQuickSwitcher, bindResponseExpand, createEnvGroupEditor, QuickTabsBar } from './sky-quickbar.js?v=33';
+} from './sky-storage.js?v=59';
+import { SidebarView } from './sky-sidebar.js?v=59';
+import { WorkspaceView } from './sky-workspace.js?v=59';
+import { runExportFullMarkdown, runExportPostman, runFormatJson } from './sky-actions.js?v=59';
+import { bindSplitResizer } from './sky-enhance.js?v=59';
+import { bindEnvQuickSwitcher, bindResponseExpand, bindSearchAndTheme, createEnvGroupEditor, QuickTabsBar } from './sky-quickbar.js?v=59';
+import { aggregateServiceMetadata, bindHeadersFormatActions, clearRemoteMetaCache, createServiceManager } from './sky-services.js?v=59';
 
 function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
 function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
@@ -41,9 +42,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const updateTopbarState = () => {
         const activePreset = getHostPresets().find((p) => p.id === activeEnvId);
         envHostLabel.textContent = activePreset ? `${activePreset.name}${activePreset.url && activePreset.url !== activePreset.name ? ` · ${activePreset.url}` : ''}` : (activeHost || window.location.origin);
-        const headerCount = Object.keys(parseHeadersText(getGlobalHeadersRaw())).length;
-        const label = btnOpenSettings.querySelector('span');
-        if (label) label.textContent = headerCount > 0 ? `配置与存储 (${headerCount})` : '配置与存储';
     };
 
     const applyEnvState = (envId, url, headers) => {
@@ -65,29 +63,20 @@ document.addEventListener('DOMContentLoaded', () => {
         btnSavePresetEl: document.getElementById('btn-add-preset'),
         onApplyEnv: (preset) => applyEnvState(preset.id, preset.url, preset.headers),
         onPresetDeleted: (deletedId) => {
-            if (activeEnvId === deletedId) {
-                activeEnvId = '';
-                updateTopbarState();
-            }
+            if (activeEnvId === deletedId) applyEnvState('', '', '');
         }
     });
 
-    const switchSettingsTab = (tabName) => {
-        document.querySelectorAll('[data-settings-tab]').forEach((b) => b.classList.toggle('active', b.dataset.settingsTab === tabName));
-        document.getElementById('settings-tab-env')?.classList.toggle('hidden', tabName !== 'env');
-        document.getElementById('settings-tab-sys')?.classList.toggle('hidden', tabName !== 'sys');
-    };
-    document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
-        btn.onclick = () => switchSettingsTab(btn.dataset.settingsTab);
-    });
-
-    const openConfigCenter = (defaultTab = 'env') => {
+    const openEnvCenter = () => {
         envEditor.load(activeEnvId, activeHost, getGlobalHeadersRaw());
+        openModal('modal-env');
+    };
+
+    const openConfigCenter = () => {
         inputSwaggerUrl.value = `${window.location.origin}${normalizeContextPath()}v2/api-docs`;
         selectHistoryTtl.value = String(getHistoryTtlDays());
         const { draftCount, historyCount } = getStorageStats();
         statsLabel.textContent = `本地存储：${draftCount} 个接口草稿 · ${historyCount} 条历史`;
-        switchSettingsTab(defaultTab);
         openModal('modal-settings');
     };
 
@@ -109,25 +98,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    const selectAndSyncHash = (ep) => {
+    const selectEndpoint = (ep) => {
+        serviceMgr.hidePage();
         sidebar.setActive(ep);
         workspace.selectEndpoint(ep);
         quickTabs.open(ep);
         sidebarEl.classList.remove('open');
         saveLastActiveKey(getEndpointKey(ep));
-        const hash = `#${normalizeMethod(ep.method)}:${ep.path || ep.url || ''}`;
-        if (window.location.hash !== hash) history.replaceState(null, '', hash);
     };
 
     const quickTabs = new QuickTabsBar({
         barEl: document.getElementById('ep-tabs-bar'),
-        onSelect: selectAndSyncHash
+        onSelect: selectEndpoint
     });
 
     const sidebar = new SidebarView({
         listEl: document.getElementById('sidebar-list'),
         statsEl: document.getElementById('sidebar-stats'),
-        onSelect: selectAndSyncHash
+        onSelect: selectEndpoint
     });
 
     const loadMetadata = async () => {
@@ -135,28 +123,56 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await fetchApiMetadata();
             if (!activeHost && data.baseUrl) activeHost = data.baseUrl;
             updateTopbarState();
-            latestGroups = data.controllerGroups || {};
+            const { mergedGroups, statusMap } = await aggregateServiceMetadata(data.controllerGroups || {});
+            latestGroups = mergedGroups;
+            serviceMgr.updateStatus(statusMap);
             sidebar.setData(latestGroups);
             allEndpoints = Object.values(latestGroups).flat();
             quickTabs.setEndpoints(allEndpoints);
+            if (window.location.hash) {
+                history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
             if (!workspace.currentEp && allEndpoints.length) {
-                const rawHash = decodeURIComponent(window.location.hash || '').slice(1);
-                const hashMatch = rawHash && allEndpoints.find((ep) => `${normalizeMethod(ep.method)}:${ep.path || ep.url}` === rawHash);
                 const lastKey = getLastActiveKey();
-                const lastMatch = !hashMatch && lastKey && allEndpoints.find((ep) => getEndpointKey(ep) === lastKey);
-                selectAndSyncHash(hashMatch || lastMatch || allEndpoints[0]);
+                const lastMatch = lastKey && allEndpoints.find((ep) => getEndpointKey(ep) === lastKey);
+                selectEndpoint(lastMatch || allEndpoints[0]);
             }
         } catch (err) {
             sidebar.renderError(err.message, loadMetadata);
         }
     };
 
-    searchInput.addEventListener('input', () => sidebar.setKeyword(searchInput.value));
-    searchInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-            const firstItem = document.querySelector('#sidebar-list .nav-item');
-            if (firstItem) { firstItem.click(); searchInput.blur(); }
-        }
+    const serviceMgr = createServiceManager({
+        selectEl: document.getElementById('select-service-filter'),
+        btnOpenEl: document.getElementById('btn-manage-services'),
+        pageEl: document.getElementById('stage-services'),
+        viewListEl: document.getElementById('svc-view-list'),
+        viewDetailEl: document.getElementById('svc-view-detail'),
+        detailTitleEl: document.getElementById('svc-detail-title'),
+        listEl: document.getElementById('remote-services-list'),
+        nameEl: document.getElementById('input-svc-name'),
+        urlEl: document.getElementById('input-svc-url'),
+        envListEl: document.getElementById('svc-env-list'),
+        envNameEl: document.getElementById('input-svc-env-name'),
+        hostEl: document.getElementById('input-svc-host'),
+        headersEl: document.getElementById('input-svc-headers'),
+        btnNewEnvEl: document.getElementById('btn-new-svc-env'),
+        btnSaveEnvEl: document.getElementById('btn-save-svc-env'),
+        btnAddEl: document.getElementById('btn-add-service'),
+        btnResetEl: document.getElementById('btn-reset-service'),
+        btnBackListEl: document.getElementById('btn-svc-back-list'),
+        btnBackDebugEl: document.getElementById('btn-svc-back-debug'),
+        onChanged: () => loadMetadata(),
+        onFilterChange: (svcId) => sidebar.setServiceFilter(svcId),
+        onEnterPage: () => { document.getElementById('stage-empty')?.classList.add('hidden'); document.getElementById('stage-workspace')?.classList.add('hidden'); },
+        onExitPage: () => { if (workspace.currentEp) document.getElementById('stage-workspace')?.classList.remove('hidden'); else document.getElementById('stage-empty')?.classList.remove('hidden'); }
+    });
+
+    bindSearchAndTheme({
+        searchInput,
+        clearBtn: document.getElementById('btn-clear-search'),
+        themeBtn: document.getElementById('btn-toggle-theme'),
+        sidebar
     });
     document.querySelectorAll('[data-method-filter]').forEach((btn) => {
         btn.onclick = () => {
@@ -167,7 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-export-postman').onclick = () => runExportPostman('Sky Core API', activeHost, latestGroups);
     document.getElementById('btn-export-full-md').onclick = () => runExportFullMarkdown('Sky Core API', activeHost, latestGroups);
     document.getElementById('btn-mobile-menu').onclick = () => sidebarEl.classList.toggle('open');
-    btnOpenSettings.onclick = () => openConfigCenter('env');
+    btnOpenSettings.onclick = openConfigCenter;
 
     bindEnvQuickSwitcher({
         chipEl: document.getElementById('btn-env-chip'),
@@ -183,13 +199,14 @@ document.addEventListener('DOMContentLoaded', () => {
             updateTopbarState();
             workspace.syncHostChange();
         },
-        onOpenConfig: () => openConfigCenter('env')
+        onOpenConfig: openEnvCenter
     });
 
     const respExpander = bindResponseExpand(document.getElementById('btn-expand-resp'), document.getElementById('workbench-split'));
     const runRefreshApis = async (btn) => {
         if (btn) btn.disabled = true;
         try {
+            clearRemoteMetaCache();
             await refreshServerCache();
             await loadMetadata();
             showToast('后端接口列表已刷新');
@@ -201,12 +218,18 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const btnRefreshSidebar = document.getElementById('btn-refresh-apis');
     if (btnRefreshSidebar) btnRefreshSidebar.onclick = () => runRefreshApis(btnRefreshSidebar);
-    const btnExpandAll = document.getElementById('btn-expand-all');
-    if (btnExpandAll) btnExpandAll.onclick = () => sidebar.setAllGroupsCollapsed(false);
-    const btnCollapseAll = document.getElementById('btn-collapse-all');
-    if (btnCollapseAll) btnCollapseAll.onclick = () => sidebar.setAllGroupsCollapsed(true);
+    const btnToggleAll = document.getElementById('btn-toggle-all');
+    if (btnToggleAll) {
+        btnToggleAll.onclick = () => {
+            sidebar.toggleAllGroups();
+            btnToggleAll.title = sidebar.allCollapsed ? '全部展开模块' : '全部收起模块';
+            btnToggleAll.innerHTML = sidebar.allCollapsed
+                ? '<svg class="icon" viewBox="0 0 24 24" style="width:13px; height:13px;"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>'
+                : '<svg class="icon" viewBox="0 0 24 24" style="width:13px; height:13px;"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg>';
+        };
+    }
 
-    document.getElementById('btn-format-global-headers').onclick = () => runFormatJson(inputHeaders);
+    bindHeadersFormatActions(inputHeaders, document.getElementById('btn-global-hdr-kv'), document.getElementById('btn-format-global-headers'), runFormatJson);
     selectHistoryTtl.onchange = () => {
         saveHistoryTtlDays(selectHistoryTtl.value);
         showToast('历史清理周期已更新');
@@ -233,8 +256,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!file) return;
         try {
             importAllConfig(await file.text());
+            activeEnvId = getActiveEnvId();
             activeHost = getSavedHost() || activeHost;
             updateTopbarState();
+            workspace.syncHostChange();
             sidebar.render();
             if (workspace.currentEp) workspace.selectEndpoint(workspace.currentEp);
             closeModal('modal-settings');

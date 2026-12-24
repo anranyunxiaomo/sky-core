@@ -2,8 +2,8 @@
  * Sky Core 通信客户端
  * 负责拉取接口元数据、构造最终请求 URL、执行 HTTP 调试请求与导出 Markdown
  */
-import { normalizeContextPath, parseHeadersText } from './sky-utils.js?v=32';
-import { getGlobalHeadersRaw } from './sky-storage.js?v=32';
+import { normalizeContextPath, parseHeadersText } from './sky-utils.js?v=59';
+import { getGlobalHeadersRaw } from './sky-storage.js?v=59';
 
 export const responseStore = new Map();
 
@@ -35,13 +35,13 @@ export function buildFinalRequestUrl({ method, url, kvPairs }) {
 }
 
 export async function fetchApiMetadata() {
-    const res = await fetch(`${normalizeContextPath()}swagger-resources/sky-meta`);
+    const res = await fetch(`${normalizeContextPath()}swagger-resources/sky-meta`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`元数据请求失败 (${res.status})`);
     return res.json();
 }
 
 export async function refreshServerCache() {
-    const res = await fetch(`${normalizeContextPath()}swagger-resources/sky-refresh`);
+    const res = await fetch(`${normalizeContextPath()}swagger-resources/sky-refresh`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`缓存刷新失败 (${res.status})`);
     return res.json();
 }
@@ -70,9 +70,17 @@ export function exportEndpointMarkdown(ep) {
     document.body.removeChild(form);
 }
 
-export async function sendApiRequest({ method, url, customHeaders, bodyMode, jsonBody, kvPairs, filePairs, signal }) {
+export async function sendApiRequest({ method, url, serviceHeaders, customHeaders, bodyMode, jsonBody, kvPairs, filePairs, signal }) {
     const globalHeaders = parseHeadersText(getGlobalHeadersRaw());
-    const mergedHeaders = { ...globalHeaders, ...(customHeaders || {}) };
+    const svcHeaders = serviceHeaders ? parseHeadersText(serviceHeaders) : {};
+    // 优先级：全局环境 Headers < 当前服务专属 Headers < 单接口自定义 Headers（忽略大小写去重覆盖）
+    const mergedHeaders = { ...globalHeaders };
+    const mergeIn = (src) => Object.entries(src || {}).forEach(([k, v]) => {
+        Object.keys(mergedHeaders).forEach((gk) => { if (gk.toLowerCase() === k.toLowerCase()) delete mergedHeaders[gk]; });
+        mergedHeaders[k] = v;
+    });
+    mergeIn(svcHeaders);
+    mergeIn(customHeaders);
     const { targetUrl, usedPathKeys } = buildFinalRequestUrl({ method, url, kvPairs });
 
     const opts = { method, headers: mergedHeaders, signal };
@@ -130,7 +138,11 @@ export async function sendApiRequest({ method, url, customHeaders, bodyMode, jso
         if (isBinary) {
             const blob = await res.blob();
             const match = cd.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
-            const filename = match ? decodeURIComponent(match[1].replace(/"/g, '').trim()) : 'download.bin';
+            let filename = 'download.bin';
+            if (match) {
+                const rawName = match[1].replace(/"/g, '').trim();
+                try { filename = decodeURIComponent(rawName); } catch { filename = rawName || 'download.bin'; }
+            }
             return {
                 ok: res.ok, status: res.status, statusText: res.statusText, duration,
                 size: blob.size, text: `[Binary File] ${filename}`, headers: resHeaders,

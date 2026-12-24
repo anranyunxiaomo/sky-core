@@ -5,10 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>天枢 · Sky Core</title>
-    <link rel="icon" href="webjars/sky-core/images/sky-logo.png">
-    <link rel="stylesheet" href="webjars/sky-core/css/sky-tokens.css?v=36">
-    <link rel="stylesheet" href="webjars/sky-core/css/sky-layout.css?v=36">
-    <link rel="stylesheet" href="webjars/sky-core/css/sky-components.css?v=36">
+    <link rel="icon" href="webjars/sky-core/images/sky-logo.png?v=59">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-tokens.css?v=59">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-layout.css?v=59">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-components.css?v=59">
     <script>
         window.SKY_CTX = '__SKY_CTX__';
         window.SKY_BASE_URL = '__SKY_BASE_URL__';
@@ -26,7 +26,8 @@
             </div>
             <div class="topbar-search">
                 <svg class="icon" viewBox="0 0 24 24" style="color:var(--text-muted)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="api-search" class="search-input" type="text" placeholder="搜索接口路径、方法或名称...">
+                <input id="api-search" class="search-input" type="text" placeholder="搜索接口...">
+                <button id="btn-clear-search" class="btn btn-ghost btn-icon btn-sm hidden" type="button" aria-label="清空搜索" style="width:20px; height:20px; font-size:12px;">×</button>
                 <span class="kbd-hint">⌘K</span>
             </div>
             <div class="topbar-actions" style="position:relative;">
@@ -35,9 +36,10 @@
                     <span id="env-host-label" class="env-text">当前站点</span>
                 </button>
                 <div id="env-popover" class="env-popover hidden"></div>
+                <button id="btn-toggle-theme" class="btn btn-icon" type="button" title="切换浅色 / 深色主题" aria-label="切换主题" style="width:32px; height:32px; font-size:14px;">☾</button>
                 <button id="btn-open-settings" class="btn" type="button">
                     <svg class="icon" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-                    <span>配置与存储</span>
+                    <span>系统与存储</span>
                 </button>
             </div>
         </header>
@@ -49,10 +51,13 @@
                     <span>接口目录</span>
                     <div style="display:flex; align-items:center; gap:4px;">
                         <span id="sidebar-stats" class="mono" style="margin-right:2px;">0</span>
-                        <button id="btn-expand-all" class="btn btn-ghost btn-icon btn-sm" type="button" title="全部展开模块" aria-label="全部展开" style="width:22px; height:22px;"><svg class="icon" viewBox="0 0 24 24" style="width:13px; height:13px;"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg></button>
-                        <button id="btn-collapse-all" class="btn btn-ghost btn-icon btn-sm" type="button" title="全部收起模块" aria-label="全部收起" style="width:22px; height:22px;"><svg class="icon" viewBox="0 0 24 24" style="width:13px; height:13px;"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg></button>
+                        <button id="btn-toggle-all" class="btn btn-ghost btn-icon btn-sm" type="button" title="全部收起模块" aria-label="全部展开/收起" style="width:22px; height:22px;"><svg class="icon" viewBox="0 0 24 24" style="width:13px; height:13px;"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg></button>
                         <button id="btn-refresh-apis" class="btn btn-ghost btn-icon btn-sm" type="button" title="刷新后端接口缓存" aria-label="刷新接口" style="width:22px; height:22px; font-size:12px;">↻</button>
                     </div>
+                </div>
+                <div class="service-bar">
+                    <select id="select-service-filter" class="text-input service-select" aria-label="选择服务"><option value="ALL">全部服务</option></select>
+                    <button id="btn-manage-services" class="btn btn-sm" type="button" title="添加或管理远程聚合服务">+ 服务</button>
                 </div>
                 <div class="method-filter-bar">
                     <button class="filter-pill active" data-method-filter="ALL" type="button">全部</button>
@@ -69,7 +74,61 @@
             <main class="main-stage">
                 <div id="stage-empty" class="empty-state">
                     <h3>选择左侧接口开始调试</h3>
-                    <p>所有请求参数、地址与响应将自动本地存储，并支持环境与配置统一管理。</p>
+                    <p>所有请求参数、环境配置与响应记录均自动持久化至本地。</p>
+                    <div class="shortcut-grid">
+                        <div class="shortcut-item"><kbd>⌘ K</kbd><span>快速搜索接口（↑/↓ 选择）</span></div>
+                        <div class="shortcut-item"><kbd>⌘ Enter</kbd><span>发送当前调试请求</span></div>
+                        <div class="shortcut-item"><kbd>粘贴 cURL</kbd><span>地址栏自动解析回填</span></div>
+                        <div class="shortcut-item"><kbd>Esc</kbd><span>关闭弹窗或退出全屏</span></div>
+                    </div>
+                </div>
+
+                <!-- 主工作台独立页面：多服务管理中心 -->
+                <div id="stage-services" class="svc-page hidden">
+                    <div id="svc-view-list" class="svc-view">
+                        <div class="svc-page-head">
+                            <div><h2 class="svc-page-title">多服务聚合管理</h2><p class="svc-page-sub">管理远程服务及其多套 Host 环境</p></div>
+                            <div style="display:flex; gap:8px;">
+                                <button id="btn-svc-back-debug" class="btn btn-sm" type="button">← 返回调试</button>
+                                <button id="btn-reset-service" class="btn btn-primary btn-sm" type="button" style="height:32px; padding:0 14px;">+ 新增服务</button>
+                            </div>
+                        </div>
+                        <div class="svc-table-wrap"><div id="remote-services-list" class="svc-table"></div></div>
+                    </div>
+                    <div id="svc-view-detail" class="svc-view hidden">
+                        <div class="svc-page-head">
+                            <div style="display:flex; align-items:center; gap:10px;"><button id="btn-svc-back-list" class="btn btn-sm" type="button">← 返回列表</button><h2 id="svc-detail-title" class="svc-page-title">新增服务</h2></div>
+                            <button id="btn-add-service" class="btn btn-primary btn-sm" type="button" style="height:34px; padding:0 18px;">保存服务</button>
+                        </div>
+                        <div class="svc-detail-scroll">
+                            <div class="config-block">
+                                <span class="section-label">基础信息</span>
+                                <div class="env-form-row">
+                                    <input id="input-svc-name" class="text-input env-name-input" type="text" placeholder="服务名称">
+                                    <input id="input-svc-url" class="text-input mono env-host-input" type="text" placeholder="元数据 URL">
+                                </div>
+                            </div>
+                            <div class="config-block">
+                                <div class="section-bar" style="margin-bottom:0;"><span class="section-label">Host 环境</span><button id="btn-new-svc-env" class="btn btn-sm" type="button">+ 新增 Host</button></div>
+                                <div id="svc-env-list" class="preset-list"></div>
+                                <div class="env-editor-card">
+                                    <div class="env-form-row">
+                                        <input id="input-svc-env-name" class="text-input env-name-input" type="text" placeholder="环境名">
+                                        <input id="input-svc-host" class="text-input mono env-host-input" type="text" placeholder="请求 Host（可选）">
+                                        <button id="btn-save-svc-env" class="btn btn-sm" type="button" style="flex-shrink:0;">暂存</button>
+                                    </div>
+                                    <div class="section-bar" style="margin-bottom:0;">
+                                        <span class="section-label">Headers</span>
+                                        <div class="section-actions">
+                                            <button id="btn-svc-hdr-kv" class="btn btn-sm" type="button">转 KV</button>
+                                            <button id="btn-svc-hdr-json" class="btn btn-sm" type="button">格式化 JSON</button>
+                                        </div>
+                                    </div>
+                                    <textarea id="input-svc-headers" class="code-textarea" style="min-height:150px; word-break:break-all;" spellcheck="false" placeholder="Headers（Key: Value 或 JSON）"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div id="stage-workspace" class="hidden" style="display:flex; flex-direction:column; flex:1; min-height:0;">
@@ -144,15 +203,9 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div id="file-section" class="hidden" style="margin-bottom:10px;">
-                                    <div id="file-list"></div>
-                                </div>
-                                <div id="kv-section">
-                                    <div id="kv-list"></div>
-                                </div>
-                                <div id="json-section" class="hidden">
-                                    <textarea id="req-json" class="code-textarea" spellcheck="false" placeholder="{ }"></textarea>
-                                </div>
+                                <div id="file-section" class="hidden" style="margin-bottom:10px;"><div id="file-list"></div></div>
+                                <div id="kv-section"><div id="kv-list"></div></div>
+                                <div id="json-section" class="hidden"><textarea id="req-json" class="code-textarea" spellcheck="false" placeholder="{ }"></textarea></div>
                             </div>
 
                             <div id="tab-headers" class="pane-scroll hidden">
@@ -168,12 +221,10 @@
                                     </div>
                                 </div>
                                 <div id="header-list"></div>
-                                <textarea id="header-json" class="code-textarea hidden" spellcheck="false" placeholder='{"Authorization": "Bearer token"}'></textarea>
+                                <textarea id="header-json" class="code-textarea hidden" spellcheck="false" placeholder="JSON Headers"></textarea>
                             </div>
 
-                            <div id="tab-docs" class="pane-scroll hidden">
-                                <div id="doc-content"></div>
-                            </div>
+                            <div id="tab-docs" class="pane-scroll hidden"><div id="doc-content"></div></div>
                         </section>
 
                         <div id="split-resizer" class="split-resizer" title="拖拽调节左右宽度，双击复位"></div>
@@ -186,7 +237,8 @@
                                     <span id="res-size" class="mono">0 B</span>
                                 </div>
                                 <div class="section-actions">
-                                    <input id="res-search" class="res-search-input" type="text" placeholder="过滤响应..." title="高亮搜索响应内容">
+                                    <input id="res-search" class="res-search-input" type="text" placeholder="过滤响应..." title="高亮搜索响应内容，回车定位下一处">
+                                    <span id="res-search-count" class="mono" style="font-size:11px; color:var(--text-muted);"></span>
                                     <button id="btn-set-token" class="btn btn-ghost btn-sm" type="button" title="提取响应中的 Token 写入全局 Authorization">Token</button>
                                     <button id="btn-mock-resp" class="btn btn-ghost btn-sm" type="button" title="生成模拟响应数据">模拟</button>
                                     <button id="btn-copy-resp" class="btn btn-ghost btn-sm" type="button" title="复制响应内容">复制</button>
@@ -210,75 +262,74 @@
         </div>
     </div>
 
-    <!-- 配置与本地存储中心（居中纯白模态框） -->
+    <!-- 环境配置中心（独立居中大模态框） -->
+    <div id="modal-env" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="env-modal-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <strong id="env-modal-title">环境配置中心</strong>
+                <button class="btn btn-ghost btn-sm" data-close-modal="modal-env" type="button">关闭</button>
+            </div>
+            <div class="modal-body">
+                <div class="config-block">
+                    <div class="section-bar" style="margin-bottom:0;">
+                        <span class="section-label">环境列表</span>
+                        <button id="btn-new-env" class="btn btn-sm" type="button">+ 新建环境</button>
+                    </div>
+                    <div id="host-presets" class="preset-list"></div>
+                    <div class="env-editor-card">
+                        <div class="env-form-row">
+                            <input id="input-env-name" class="text-input env-name-input" type="text" placeholder="环境名称">
+                            <input id="input-host" class="text-input mono env-host-input" type="text" placeholder="服务 Host">
+                        </div>
+                        <div class="section-bar" style="margin-bottom:0;">
+                            <span class="section-label">全局 Headers</span>
+                            <div class="section-actions">
+                                <button id="btn-global-hdr-kv" class="btn btn-sm" type="button">转 KV</button>
+                                <button id="btn-format-global-headers" class="btn btn-sm" type="button">格式化 JSON</button>
+                            </div>
+                        </div>
+                        <textarea id="input-global-headers" class="code-textarea" style="min-height:180px; word-break:break-all;" spellcheck="false" placeholder="Key: Value 或 JSON"></textarea>
+                        <div class="env-form-actions">
+                            <button id="btn-add-preset" class="btn btn-primary btn-sm" type="button" style="height:34px; padding:0 18px;">保存并应用环境</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 系统与本地存储（独立居中大模态框） -->
     <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="modal-card">
             <div class="modal-header">
-                <div style="display:flex; align-items:center; gap:12px;">
-                    <strong id="settings-title">配置与本地存储中心</strong>
-                    <div class="segmented">
-                        <button class="seg-btn active" data-settings-tab="env" type="button">环境管理</button>
-                        <button class="seg-btn" data-settings-tab="sys" type="button">存储与系统</button>
-                    </div>
-                </div>
+                <strong id="settings-title">系统与本地存储</strong>
                 <button class="btn btn-ghost btn-sm" data-close-modal="modal-settings" type="button">关闭</button>
             </div>
             <div class="modal-body">
-                <div id="settings-tab-env" style="display:flex; flex-direction:column; gap:12px;">
-                    <div class="config-block">
-                        <div class="section-bar" style="margin-bottom:0;">
-                            <span class="section-label">已保存的环境（点击即切换生效）</span>
-                            <button id="btn-new-env" class="btn btn-sm" type="button">+ 新建环境</button>
-                        </div>
-                        <div id="host-presets" class="preset-list"></div>
-                        <div class="env-editor-card">
-                            <div class="env-form-row">
-                                <input id="input-env-name" class="text-input env-name-input" type="text" placeholder="环境名称（如：测试环境）">
-                                <input id="input-host" class="text-input mono env-host-input" type="text" placeholder="目标服务 Host，如 http://localhost:8080">
-                            </div>
-                            <div class="section-bar" style="margin-bottom:0;">
-                                <span class="section-label">全局 Headers（每行 Key: Value 或 JSON 对象）</span>
-                                <button id="btn-format-global-headers" class="btn btn-sm" type="button">格式化 JSON</button>
-                            </div>
-                            <textarea id="input-global-headers" class="code-textarea" style="min-height:110px;" spellcheck="false" placeholder='Authorization: Bearer token 或 {"Authorization": "Bearer token"}'></textarea>
-                            <div class="env-form-actions">
-                                <button id="btn-add-preset" class="btn btn-primary btn-sm" type="button" style="height:30px; padding:0 14px;">保存并应用环境</button>
-                            </div>
-                        </div>
+                <div class="config-block">
+                    <span class="section-label">Swagger 2.0 兼容数据地址</span>
+                    <div class="config-row">
+                        <input id="input-swagger-url" class="text-input mono" type="text" readonly style="flex:1; min-width:0; width:auto;">
+                        <button id="btn-copy-swagger" class="btn btn-sm" type="button">复制</button>
+                        <button id="btn-refresh-cache" class="btn btn-sm" type="button">刷新缓存</button>
                     </div>
                 </div>
-
-                <div id="settings-tab-sys" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
-                    <div class="config-block">
-                        <span class="section-label">Swagger 2.0 兼容数据地址</span>
-                        <div class="config-row">
-                            <input id="input-swagger-url" class="text-input mono" type="text" readonly>
-                            <button id="btn-copy-swagger" class="btn btn-sm" type="button">复制</button>
-                            <button id="btn-refresh-cache" class="btn btn-sm" type="button">刷新缓存</button>
-                        </div>
+                <div class="config-block">
+                    <div class="section-bar" style="margin-bottom:0;">
+                        <span class="section-label">请求历史自动清理周期</span>
+                        <select id="select-history-ttl" class="text-input" style="width:140px; height:32px; font-size:13px;"><option value="1">保留 1 天</option><option value="7">保留 7 天</option><option value="30">保留 30 天</option><option value="0">永久保留</option></select>
                     </div>
-                    <div class="config-block">
-                        <div class="section-bar" style="margin-bottom:0;">
-                            <span class="section-label">请求历史自动清理周期</span>
-                            <select id="select-history-ttl" class="text-input" style="width:130px; height:30px; font-size:12.5px;">
-                                <option value="1">保留 1 天</option>
-                                <option value="7">保留 7 天</option>
-                                <option value="30">保留 30 天</option>
-                                <option value="0">永久保留</option>
-                            </select>
-                        </div>
+                </div>
+                <div class="config-block">
+                    <span id="storage-stats-label" class="section-label">本地存储：0 个接口草稿 · 0 条历史</span>
+                    <div class="config-row">
+                        <button id="btn-export-full-md" class="btn btn-sm" type="button">导出全量 MD</button>
+                        <button id="btn-export-postman" class="btn btn-sm" type="button">导出 Postman</button>
+                        <button id="btn-export-config" class="btn btn-sm" type="button">导出配置</button>
+                        <button id="btn-import-config" class="btn btn-sm" type="button">导入配置</button>
+                        <button id="btn-clear-storage" class="btn btn-sm btn-danger" type="button">清空存储</button>
                     </div>
-                    <div class="config-block">
-                        <span id="storage-stats-label" class="section-label">本地存储：0 个接口草稿 · 0 条历史</span>
-                        <div class="config-row">
-                            <button id="btn-export-full-md" class="btn btn-sm" type="button">导出全量 MD</button>
-                            <button id="btn-export-postman" class="btn btn-sm" type="button">导出 Postman</button>
-                            <button id="btn-export-config" class="btn btn-sm" type="button">导出配置</button>
-                            <button id="btn-import-config" class="btn btn-sm" type="button">导入配置</button>
-                            <button id="btn-clear-storage" class="btn btn-sm btn-danger" type="button">清空存储</button>
-                        </div>
-                        <input id="file-import-config" type="file" accept="application/json" class="hidden">
-                    </div>
+                    <input id="file-import-config" type="file" accept="application/json" class="hidden">
                 </div>
             </div>
         </div>
@@ -291,16 +342,12 @@
                 <strong id="ts-title">TypeScript 接口定义</strong>
                 <button class="btn btn-ghost btn-sm" data-close-modal="modal-ts" type="button">关闭</button>
             </div>
-            <div class="modal-body">
-                <textarea id="output-ts-code" class="code-textarea" style="min-height:260px;" readonly spellcheck="false"></textarea>
-            </div>
-            <div class="modal-footer">
-                <button id="btn-copy-ts" class="btn btn-primary" style="height:32px;" type="button">复制代码</button>
-            </div>
+            <div class="modal-body"><textarea id="output-ts-code" class="code-textarea" style="min-height:260px;" readonly spellcheck="false"></textarea></div>
+            <div class="modal-footer"><button id="btn-copy-ts" class="btn btn-primary" style="height:32px;" type="button">复制代码</button></div>
         </div>
     </div>
 
     <div id="sky-toast" class="sky-toast" role="status" aria-live="polite"></div>
-    <script type="module" src="webjars/sky-core/js/sky-app.js?v=33"></script>
+    <script type="module" src="webjars/sky-core/js/sky-app.js?v=59"></script>
 </body>
 </html>

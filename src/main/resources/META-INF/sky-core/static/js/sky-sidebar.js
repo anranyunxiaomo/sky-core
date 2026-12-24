@@ -1,8 +1,8 @@
 /**
  * Sky Core 左侧分组导航与搜索过滤模块
  */
-import { extractFirstLine, normalizeMethod } from './sky-utils.js?v=32';
-import { getAllDrafts, getEndpointKey, getFavorites, isFavorite, toggleFavorite } from './sky-storage.js?v=32';
+import { extractFirstLine, normalizeMethod } from './sky-utils.js?v=59';
+import { getAllDrafts, getEndpointKey, getFavorites, isFavorite, toggleFavorite } from './sky-storage.js?v=59';
 
 export class SidebarView {
     constructor({ listEl, statsEl, onSelect }) {
@@ -13,6 +13,7 @@ export class SidebarView {
         this.activeKey = '';
         this.keyword = '';
         this.methodFilter = 'ALL';
+        this.serviceFilter = 'ALL';
         this.allCollapsed = false;
         if (this.statsEl) {
             this.statsEl.style.cursor = 'pointer';
@@ -31,7 +32,12 @@ export class SidebarView {
         const state = this.allCollapsed ? 'collapsed' : 'expanded';
         localStorage.setItem('sky_group___favorites__', state);
         Object.keys(this.groups).forEach((g) => localStorage.setItem(`sky_group_${g}`, state));
-        this.render();
+        const nodes = this.listEl.querySelectorAll('.nav-group');
+        if (nodes.length) {
+            nodes.forEach((node) => node.classList.toggle('collapsed', this.allCollapsed));
+        } else {
+            this.render();
+        }
     }
 
     setData(controllerGroups) {
@@ -49,8 +55,13 @@ export class SidebarView {
         this.render();
     }
 
+    setServiceFilter(serviceId) {
+        this.serviceFilter = serviceId || 'ALL';
+        this.render();
+    }
+
     setActive(ep) {
-        this.activeKey = ep ? `${ep.method}::${ep.path}` : '';
+        this.activeKey = getEndpointKey(ep);
         this.listEl.querySelectorAll('.nav-item').forEach((node) => {
             node.classList.toggle('active', node.dataset.key === this.activeKey);
         });
@@ -112,6 +123,9 @@ export class SidebarView {
     }
 
     matches(groupTitle, ep) {
+        if (this.serviceFilter !== 'ALL' && (ep._serviceId || '__local__') !== this.serviceFilter) {
+            return false;
+        }
         if (this.methodFilter !== 'ALL' && normalizeMethod(ep.method) !== this.methodFilter) {
             return false;
         }
@@ -152,6 +166,9 @@ export class SidebarView {
             localStorage.setItem(storageKey, nextCollapsed ? 'collapsed' : 'expanded');
         };
 
+        const collapseWrap = document.createElement('div');
+        collapseWrap.className = 'nav-items-collapse';
+
         const itemsWrap = document.createElement('div');
         itemsWrap.className = 'nav-items';
 
@@ -159,7 +176,8 @@ export class SidebarView {
             itemsWrap.appendChild(this.createEndpointNode(ep));
         });
 
-        group.append(header, itemsWrap);
+        collapseWrap.appendChild(itemsWrap);
+        group.append(header, collapseWrap);
         return group;
     }
 
@@ -187,7 +205,13 @@ export class SidebarView {
 
         const descEl = document.createElement('div');
         descEl.className = 'nav-item-desc';
-        descEl.textContent = extractFirstLine(ep.description, ep.function || '');
+        if (ep._serviceId && ep._serviceId !== '__local__' && ep._serviceName) {
+            const svcTag = document.createElement('span');
+            svcTag.className = 'nav-svc-tag';
+            svcTag.textContent = ep._serviceName;
+            descEl.appendChild(svcTag);
+        }
+        descEl.appendChild(document.createTextNode(extractFirstLine(ep.description, ep.function || '')));
 
         textWrap.append(pathEl, descEl);
         item.append(badge, textWrap);

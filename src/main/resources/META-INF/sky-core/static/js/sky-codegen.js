@@ -2,7 +2,7 @@
  * Sky Core 代码生成与协议导出模块
  * 负责 Axios 调用代码生成、Postman Collection v2.1 导出与响应 Token 智能提取
  */
-import { normalizeMethod, parseDetailedParams, resolveUrl } from './sky-utils.js?v=32';
+import { normalizeMethod, parseDetailedParams, resolveUrl } from './sky-utils.js?v=59';
 
 const TOKEN_KEYS = ['token', 'accesstoken', 'access_token', 'jwt', 'id_token', 'auth_token'];
 

@@ -14,6 +14,7 @@ import org.springframework.util.StreamUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.WebRequest;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
@@ -39,9 +40,9 @@ public class ApiDashboardController {
         private static final String RAW_HTML = loadTemplate();
 
         private static String loadTemplate() {
-            try {
-                ClassPathResource resource = new ClassPathResource(TEMPLATE_PATH);
-                return StreamUtils.copyToString(resource.getInputStream(), StandardCharsets.UTF_8);
+            ClassPathResource resource = new ClassPathResource(TEMPLATE_PATH);
+            try (InputStream in = resource.getInputStream()) {
+                return StreamUtils.copyToString(in, StandardCharsets.UTF_8);
             } catch (Exception e) {
                 return "<!DOCTYPE html><html><body><h3>Sky Core 模板加载失败</h3></body></html>";
             }
@@ -134,6 +135,11 @@ public class ApiDashboardController {
     }
 
     private String escapeJs(String input) {
-        return input.replace("\\", "\\\\").replace("'", "\\'").replace("<", "\\u003c");
+        return input.replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\r", "")
+            .replace("\n", "")
+            .replace("<", "\\u003c")
+            .replace(">", "\\u003e");
     }
 }

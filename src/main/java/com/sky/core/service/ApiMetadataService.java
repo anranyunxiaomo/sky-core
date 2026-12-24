@@ -8,6 +8,8 @@ import com.sky.core.util.GenericTypeResolverUtils;
 import com.sky.core.util.JavaDocReader;
 import com.sky.core.util.MethodParameterParser;
 import com.sky.core.util.SpringCompatUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +41,7 @@ import static com.sky.core.util.StringUtils.getOrDefault;
 @Lazy
 public class ApiMetadataService implements DisposableBean {
 
+    private static final Logger log = LoggerFactory.getLogger(ApiMetadataService.class);
     private static final Set<String> DASHBOARD_PATHS = SkyCorePaths.INTERNAL_EXACT_PATHS;
 
     @Value("${spring.profiles.active:prod}")
@@ -125,7 +128,7 @@ public class ApiMetadataService implements DisposableBean {
     }
 
     private boolean isDevelopment() {
-        return "dev".equalsIgnoreCase(activeProfile) || "development".equalsIgnoreCase(activeProfile);
+        return com.sky.core.util.StringUtils.isDevelopmentProfile(activeProfile);
     }
 
     /**
@@ -241,8 +244,8 @@ public class ApiMetadataService implements DisposableBean {
                     endpoint.put("description", methodDoc);
                     controllerGroups.computeIfAbsent(displayGroupName, k -> new ArrayList<>()).add(endpoint);
                 }
-            } catch (Throwable ignored) {
-                // 单接口反射或可选依赖缺失隔离，绝不影响其他接口及主业务
+            } catch (Throwable ex) {
+                log.debug("跳过异常接口元数据解析: {}", entry.getValue(), ex);
             }
         }
         controllerGroups.forEach((k, v) -> v.sort(Comparator.comparing(m -> m.get("url"))));
@@ -270,8 +273,8 @@ public class ApiMetadataService implements DisposableBean {
             if (returnType != void.class && returnType != Void.class) {
                 GenericTypeResolverUtils.analyzeResponseFields(returnType, validResponseFields);
             }
-        } catch (Exception ignored) {
-            // 响应字段解析失败不影响接口列表展示
+        } catch (Exception ex) {
+            log.debug("响应字段解析降级: {}", handlerMethod, ex);
         }
         return String.join("||", validResponseFields);
     }

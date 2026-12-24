@@ -32,6 +32,25 @@ public class StringUtils {
     public static boolean isNullOrEmpty(String str) {
         return str == null || str.isEmpty();
     }
+
+    /**
+     * 判断当前激活的 Profile 配置是否包含开发环境（兼容多 Profile 如 dev,local）
+     *
+     * @param activeProfile spring.profiles.active 原始配置值
+     * @return 是否处于开发环境
+     */
+    public static boolean isDevelopmentProfile(String activeProfile) {
+        if (isNullOrEmpty(activeProfile)) {
+            return false;
+        }
+        for (String profile : activeProfile.split(",")) {
+            String trimmed = profile.trim();
+            if ("dev".equalsIgnoreCase(trimmed) || "development".equalsIgnoreCase(trimmed)) {
+                return true;
+            }
+        }
+        return false;
+    }
     
     /**
      * 清理 JavaDoc 描述，替换特殊字符

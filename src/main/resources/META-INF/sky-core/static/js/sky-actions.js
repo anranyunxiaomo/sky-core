@@ -5,12 +5,12 @@
 import {
     buildCurlCommand, copyToClipboard, escapeHtml, generateMockFromTemplate,
     generateTypeScript, highlightJson, kvListToJson, parseHeadersText, renderHistoryPopover, showToast
-} from './sky-utils.js?v=32';
+} from './sky-utils.js?v=59';
 import {
-    clearHistoryList, deleteHistoryItem, getGlobalHeadersRaw,
-    getHistoryList, getHistoryTtlDays, saveGlobalHeadersRaw
-} from './sky-storage.js?v=32';
-import { buildAxiosCode, buildFullMarkdown, buildPostmanCollection, extractTokenFromJson } from './sky-codegen.js?v=32';
+    clearHistoryList, deleteHistoryItem, getActiveEnvId, getGlobalHeadersRaw,
+    getHistoryList, getHistoryTtlDays, getHostPresets, saveEnvPreset, saveGlobalHeadersRaw
+} from './sky-storage.js?v=59';
+import { buildAxiosCode, buildFullMarkdown, buildPostmanCollection, extractTokenFromJson } from './sky-codegen.js?v=59';
 
 export function runFillRequestMock(ws) {
     if (!ws.currentEp?.bodyTemplate) return showToast('当前接口无 JSON 请求体模板');
@@ -82,9 +82,15 @@ export function runExtractToken(ws, onHeadersUpdated) {
     current.Authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
     const serialized = Object.entries(current).map(([k, v]) => `${k}: ${v}`).join('\n');
     saveGlobalHeadersRaw(serialized);
+    // 若当前激活了命名环境组，同步回写其绑定的 Headers，避免切换环境后丢失 Token
+    const activeId = getActiveEnvId();
+    if (activeId) {
+        const preset = getHostPresets().find((p) => p.id === activeId);
+        if (preset) saveEnvPreset({ ...preset, headers: serialized });
+    }
     ws.updateGlobalHeaderHint();
     if (onHeadersUpdated) onHeadersUpdated();
-    showToast('已提取 Token 并写入全局 Authorization');
+    showToast('已提取 Token 并同步写入当前环境 Authorization');
 }
 
 export function runExportPostman(title, host, controllerGroups) {
@@ -164,16 +170,35 @@ export function runSyncMethodProtocol(ws) {
 
 export function runSearchResponse(ws, keyword) {
     const res = ws.lastResponse;
-    if (!res || !res.text) return;
+    ws.resSearchIdx = -1;
+    if (!res || !res.text) {
+        if (ws.resSearchCount) ws.resSearchCount.textContent = '';
+        return;
+    }
     const kw = (keyword || '').trim();
     if (!kw) {
         ws.resBody.innerHTML = res.isJson ? highlightJson(res.text) : escapeHtml(res.text);
+        if (ws.resSearchCount) ws.resSearchCount.textContent = '';
         return;
     }
     const escapedText = escapeHtml(res.text);
     const escapedKw = escapeHtml(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(escapedKw, 'gi');
-    ws.resBody.innerHTML = escapedText.replace(regex, (m) => `<mark class="res-mark">${m}</mark>`);
+    let total = 0;
+    ws.resBody.innerHTML = escapedText.replace(regex, (m) => { total += 1; return `<mark class="res-mark">${m}</mark>`; });
+    if (ws.resSearchCount) ws.resSearchCount.textContent = total > 0 ? `0/${total}` : '0';
+    if (total > 0) jumpToNextSearchMark(ws);
+}
+
+export function jumpToNextSearchMark(ws) {
+    const marks = ws.resBody?.querySelectorAll('mark.res-mark');
+    if (!marks || !marks.length) return;
+    marks.forEach((m) => m.classList.remove('active'));
+    ws.resSearchIdx = ((ws.resSearchIdx ?? -1) + 1) % marks.length;
+    const target = marks[ws.resSearchIdx];
+    target.classList.add('active');
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (ws.resSearchCount) ws.resSearchCount.textContent = `${ws.resSearchIdx + 1}/${marks.length}`;
 }
 
 export function bindTabIndent(textarea) {

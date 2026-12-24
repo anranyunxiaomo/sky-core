@@ -6,6 +6,7 @@ const KEYS = {
     HOST: 'sky_target_host',
     PRESETS: 'sky_host_presets',
     ACTIVE_ENV: 'sky_active_env_id',
+    SERVICES: 'sky_remote_services',
     HEADERS: 'sky_global_headers',
     DRAFTS: 'sky_endpoint_drafts',
     HISTORY: 'sky_request_history',
@@ -35,7 +36,9 @@ export function saveLastActiveKey(epKey) {
 }
 
 export function getEndpointKey(ep) {
-    return ep ? `${ep.method || 'GET'}::${ep.path || ep.url || ''}` : '';
+    if (!ep) return '';
+    const base = `${ep.method || 'GET'}::${ep.path || ep.url || ''}`;
+    return ep._serviceId && ep._serviceId !== '__local__' ? `${ep._serviceId}::${base}` : base;
 }
 
 export function getSavedHost() {
@@ -196,13 +199,66 @@ export function getStorageStats() {
     };
 }
 
+function normalizeServiceEnvs(s, cleanUrl) {
+    if (Array.isArray(s.envs) && s.envs.length) {
+        return s.envs.map((e, i) => ({
+            id: String(e.id || `senv_${i}`),
+            name: String(e.name || '').trim() || `环境 ${i + 1}`,
+            host: String(e.host || '').trim().replace(/\/+$/, '') || cleanUrl,
+            headers: String(e.headers || '')
+        }));
+    }
+    return [{ id: 'senv_default', name: '默认环境', host: String(s.host || '').trim().replace(/\/+$/, '') || cleanUrl, headers: String(s.headers || '') }];
+}
+
+export function getRemoteServices() {
+    const list = readJson(KEYS.SERVICES, []);
+    if (!Array.isArray(list)) return [];
+    return list.filter((s) => s && s.url).map((s, i) => {
+        const cleanUrl = String(s.url || '').trim().replace(/\/+$/, '');
+        const envs = normalizeServiceEnvs(s, cleanUrl);
+        const activeEnvId = envs.some((e) => e.id === s.activeEnvId) ? s.activeEnvId : envs[0].id;
+        return { id: String(s.id || `svc_${i}_${cleanUrl}`), name: String(s.name || '').trim() || cleanUrl, url: cleanUrl, enabled: s.enabled !== false, activeEnvId, envs };
+    });
+}
+
+export function saveRemoteService({ id, name, url, activeEnvId, envs, enabled = true }) {
+    const cleanUrl = (url || '').trim().replace(/\/+$/, '');
+    if (!cleanUrl) return null;
+    const cleanName = (name || '').trim() || cleanUrl;
+    const cleanEnvs = normalizeServiceEnvs({ envs }, cleanUrl);
+    const validActive = cleanEnvs.some((e) => e.id === activeEnvId) ? activeEnvId : cleanEnvs[0].id;
+    const list = getRemoteServices();
+    const idx = id ? list.findIndex((s) => s.id === id) : -1;
+    const item = {
+        id: idx >= 0 ? list[idx].id : `svc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName, url: cleanUrl, enabled, activeEnvId: validActive, envs: cleanEnvs
+    };
+    if (idx >= 0) list[idx] = item; else list.push(item);
+    localStorage.setItem(KEYS.SERVICES, JSON.stringify(list));
+    return item;
+}
+
+export function toggleRemoteService(id) {
+    const list = getRemoteServices().map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s));
+    localStorage.setItem(KEYS.SERVICES, JSON.stringify(list));
+    return list;
+}
+
+export function removeRemoteService(id) {
+    const list = getRemoteServices().filter((s) => s.id !== id);
+    localStorage.setItem(KEYS.SERVICES, JSON.stringify(list));
+    return list;
+}
+
 export function exportAllConfig() {
     return JSON.stringify({
-        version: '1.2',
+        version: '1.3',
         exportedAt: new Date().toISOString(),
         host: getSavedHost(),
         activeEnvId: getActiveEnvId(),
         hostPresets: getHostPresets(),
+        remoteServices: getRemoteServices(),
         globalHeaders: getGlobalHeadersRaw(),
         favorites: getFavorites(),
         drafts: getAllDrafts(),
@@ -216,6 +272,7 @@ export function importAllConfig(jsonText) {
     if (typeof data.host === 'string') saveHost(data.host);
     if (typeof data.activeEnvId === 'string') saveActiveEnvId(data.activeEnvId);
     if (Array.isArray(data.hostPresets)) localStorage.setItem(KEYS.PRESETS, JSON.stringify(data.hostPresets));
+    if (Array.isArray(data.remoteServices)) localStorage.setItem(KEYS.SERVICES, JSON.stringify(data.remoteServices));
     if (typeof data.globalHeaders === 'string') saveGlobalHeadersRaw(data.globalHeaders);
     if (Array.isArray(data.favorites)) localStorage.setItem(KEYS.FAVORITES, JSON.stringify(data.favorites));
     if (data.drafts && typeof data.drafts === 'object') localStorage.setItem(KEYS.DRAFTS, JSON.stringify(data.drafts));

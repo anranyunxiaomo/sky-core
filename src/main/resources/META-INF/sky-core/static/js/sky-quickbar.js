@@ -2,8 +2,8 @@
  * Sky Core 快捷操作模块
  * 负责多接口快捷标签栏（Recent Tabs）、顶栏环境速切浮层与响应区全屏切换
  */
-import { escapeHtml, extractFirstLine, normalizeMethod, showToast } from './sky-utils.js?v=32';
-import { getEndpointKey, getHostPresets, removeHostPreset, saveEnvPreset } from './sky-storage.js?v=32';
+import { escapeHtml, extractFirstLine, normalizeMethod, parseHeadersText, showToast } from './sky-utils.js?v=59';
+import { getEndpointKey, getHostPresets, removeHostPreset, saveEnvPreset } from './sky-storage.js?v=59';
 
 const OPEN_TABS_KEY = 'sky_open_tabs';
 const MAX_TABS = 8;
@@ -64,6 +64,13 @@ export class QuickTabsBar {
         this.render();
     }
 
+    closeOthers(keepKey) {
+        if (!keepKey || !this.openKeys.includes(keepKey)) return;
+        this.openKeys = [keepKey];
+        this.saveKeys();
+        this.render();
+    }
+
     render() {
         if (!this.barEl) return;
         if (this.openKeys.length <= 1) {
@@ -80,8 +87,9 @@ export class QuickTabsBar {
             const title = extractFirstLine(ep.description, ep.path || ep.function);
             const chip = document.createElement('div');
             chip.className = `ep-tab-chip${key === this.activeKey ? ' active' : ''}`;
-            chip.title = `${method} ${ep.path || ep.url || ''}`;
+            chip.title = `${method} ${ep.path || ep.url || ''}（中键可快速关闭）`;
             chip.innerHTML = `<span class="ep-tab-dot m-${method}"></span><span class="ep-tab-name">${escapeHtml(title)}</span><button class="ep-tab-close" type="button" aria-label="关闭标签">×</button>`;
+            chip.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); this.close(key); } };
             chip.onclick = (e) => {
                 if (e.target.closest('.ep-tab-close')) {
                     e.stopPropagation();
@@ -92,6 +100,12 @@ export class QuickTabsBar {
             };
             this.barEl.appendChild(chip);
         });
+        const closeOthersBtn = document.createElement('button');
+        closeOthersBtn.type = 'button';
+        closeOthersBtn.className = 'btn btn-ghost btn-sm ep-tab-clear';
+        closeOthersBtn.textContent = '关闭其他';
+        closeOthersBtn.onclick = () => this.closeOthers(this.activeKey);
+        this.barEl.appendChild(closeOthersBtn);
     }
 }
 
@@ -107,7 +121,7 @@ export function bindEnvQuickSwitcher({ chipEl, popoverEl, getActiveEnvId, getAct
             const sub = item.url && item.url !== item.name ? `<span class="mono env-pop-sub">${escapeHtml(item.url)}</span>` : '';
             const tag = item.headers && item.headers.trim() ? '<span class="env-pop-tag">含 Headers</span>' : '';
             return `<button class="env-pop-item${isActive ? ' active' : ''}" type="button" data-env-idx="${idx}"><span class="env-pop-info"><span class="env-pop-name">${escapeHtml(item.name)}</span>${sub}</span>${tag}</button>`;
-        }).join('') + `<div class="env-pop-foot"><button class="btn btn-ghost btn-sm" type="button" data-open-cfg="1" style="width:100%;">管理环境与全局配置…</button></div>`;
+        }).join('') + `<div class="env-pop-foot"><button class="btn btn-ghost btn-sm" type="button" data-open-cfg="1" style="width:100%;">管理环境配置…</button></div>`;
 
         popoverEl.querySelectorAll('[data-env-idx]').forEach((btn) => {
             btn.onclick = () => {
@@ -148,6 +162,19 @@ export function bindResponseExpand(btnEl, splitEl) {
     };
 }
 
+function buildEnvPresetChip(preset, isActive, onDelete, onSelect) {
+    const chip = document.createElement('div');
+    chip.className = `btn btn-sm preset-chip${isActive ? ' active' : ''}`;
+    const hdrCount = Object.keys(parseHeadersText(preset.headers || '')).length;
+    chip.title = `${preset.name}\nHost: ${preset.url || '(默认站点)'}${hdrCount ? `\n已绑定 ${hdrCount} 个全局 Headers` : ''}`;
+    chip.innerHTML = `<span>${escapeHtml(preset.name)}</span>${hdrCount ? `<span class="preset-badge">${hdrCount} Headers</span>` : ''}<span data-del="1" style="color:var(--text-muted); margin-left:4px;">×</span>`;
+    chip.onclick = (e) => {
+        if (e.target.dataset.del) { onDelete(preset); return; }
+        onSelect(preset);
+    };
+    return chip;
+}
+
 /** 绑定配置中心内的环境配置组（名称 + Host + Headers）管理 */
 export function createEnvGroupEditor({ containerEl, nameEl, hostEl, headersEl, btnNewEl, btnSavePresetEl, onApplyEnv, onPresetDeleted }) {
     let editingEnvId = '';
@@ -155,32 +182,24 @@ export function createEnvGroupEditor({ containerEl, nameEl, hostEl, headersEl, b
         const presets = getHostPresets();
         containerEl.innerHTML = '';
         if (!presets.length) {
-            containerEl.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">暂无已命名的环境组，填写下方信息后点击「保存并应用环境」即可创建</span>';
+            containerEl.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">暂无环境</span>';
             return;
         }
         presets.forEach((preset) => {
-            const chip = document.createElement('div');
-            chip.className = `btn btn-sm preset-chip${preset.id === editingEnvId ? ' active' : ''}`;
-            const hasHdr = preset.headers && preset.headers.trim();
-            chip.title = `${preset.name}\nHost: ${preset.url || '(默认站点)'}${hasHdr ? '\n已绑定全局 Headers' : ''}`;
-            chip.innerHTML = `<span>${escapeHtml(preset.name)}</span>${hasHdr ? '<span class="preset-badge">H</span>' : ''}<span data-del="1" style="color:var(--text-muted); margin-left:4px;">×</span>`;
-            chip.onclick = (e) => {
-                if (e.target.dataset.del) {
-                    removeHostPreset(preset.id);
-                    if (editingEnvId === preset.id) editingEnvId = '';
-                    render();
-                    if (onPresetDeleted) onPresetDeleted(preset.id);
-                    return;
-                }
-                editingEnvId = preset.id;
-                nameEl.value = preset.name;
-                hostEl.value = preset.url;
-                headersEl.value = preset.headers || '';
+            containerEl.appendChild(buildEnvPresetChip(preset, preset.id === editingEnvId, (target) => {
+                removeHostPreset(target.id);
+                if (editingEnvId === target.id) { editingEnvId = ''; nameEl.value = ''; hostEl.value = ''; headersEl.value = ''; }
                 render();
-                if (onApplyEnv) onApplyEnv(preset);
-                showToast(`已切换并应用环境「${preset.name}」`);
-            };
-            containerEl.appendChild(chip);
+                if (onPresetDeleted) onPresetDeleted(target.id);
+            }, (target) => {
+                editingEnvId = target.id;
+                nameEl.value = target.name;
+                hostEl.value = target.url;
+                headersEl.value = target.headers || '';
+                render();
+                if (onApplyEnv) onApplyEnv(target);
+                showToast(`已切换并应用环境「${target.name}」`);
+            }));
         });
     };
     if (btnNewEl) {
@@ -218,4 +237,47 @@ export function createEnvGroupEditor({ containerEl, nameEl, hostEl, headersEl, b
             render();
         }
     };
+}
+
+/** 绑定顶部搜索框键盘导航（↑/↓/Enter/Esc + 一键清空）与浅/深色主题切换 */
+export function bindSearchAndTheme({ searchInput, clearBtn, themeBtn, sidebar }) {
+    let cursor = -1;
+    const syncCursor = (items) => {
+        items.forEach((el, i) => el.classList.toggle('kbd-focus', i === cursor));
+        if (items[cursor]) items[cursor].scrollIntoView({ block: 'nearest' });
+    };
+    searchInput.addEventListener('input', () => {
+        cursor = -1;
+        sidebar.setKeyword(searchInput.value);
+        clearBtn?.classList.toggle('hidden', !searchInput.value);
+    });
+    if (clearBtn) {
+        clearBtn.onclick = () => {
+            searchInput.value = '';
+            cursor = -1;
+            sidebar.setKeyword('');
+            clearBtn.classList.add('hidden');
+            searchInput.focus();
+        };
+    }
+    searchInput.addEventListener('keydown', (e) => {
+        const items = Array.from(document.querySelectorAll('#sidebar-list .nav-item'));
+        if (e.key === 'ArrowDown' && items.length) {
+            e.preventDefault(); cursor = (cursor + 1) % items.length; syncCursor(items);
+        } else if (e.key === 'ArrowUp' && items.length) {
+            e.preventDefault(); cursor = (cursor - 1 + items.length) % items.length; syncCursor(items);
+        } else if (e.key === 'Enter') {
+            const target = items[cursor >= 0 ? cursor : 0];
+            if (target) { target.click(); searchInput.blur(); }
+        } else if (e.key === 'Escape' && searchInput.value) {
+            e.stopPropagation(); clearBtn?.click(); searchInput.blur();
+        }
+    });
+    const applyTheme = (dark) => {
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        if (themeBtn) themeBtn.textContent = dark ? '☀' : '☾';
+        localStorage.setItem('sky_theme', dark ? 'dark' : 'light');
+    };
+    applyTheme(localStorage.getItem('sky_theme') === 'dark');
+    if (themeBtn) themeBtn.onclick = () => applyTheme(document.documentElement.dataset.theme !== 'dark');
 }

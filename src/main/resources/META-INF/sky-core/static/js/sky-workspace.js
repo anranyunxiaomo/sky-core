@@ -6,20 +6,20 @@ import {
     buildEndpointDocHtml, copyToClipboard, escapeHtml, extractFirstLine,
     formatBytes, highlightJson, kvListToJson, normalizeMethod, parseDetailedParams,
     parseHeadersText, resolveUrl, showToast
-} from './sky-utils.js?v=32';
-import { buildFinalRequestUrl, exportEndpointMarkdown, responseStore, sendApiRequest } from './sky-client.js?v=32';
+} from './sky-utils.js?v=59';
+import { buildFinalRequestUrl, exportEndpointMarkdown, responseStore, sendApiRequest } from './sky-client.js?v=59';
 import {
     deleteEndpointDraft, getEndpointDraft, getEndpointKey,
     getGlobalHeadersRaw, pushHistory, saveEndpointDraft
-} from './sky-storage.js?v=32';
+} from './sky-storage.js?v=59';
 import {
-    appendFileInputRow, bindClickCopyJsonValue, bindTabIndent, collectFileInputRows, runCopyAxios,
-    runCopyCurl, runExtractToken, runFillRequestMock, runFillResponseMock, runFormatJson,
-    runOpenGeneratedTs, runSearchResponse, runSyncBodyMode, runSyncMethodProtocol,
-    runToggleHeaderMode, runToggleHistory
-} from './sky-actions.js?v=32';
-import { bindCurlPaste, renderBinaryResponse } from './sky-enhance.js?v=32';
-import { mountJsonEditor, renderActualRequest } from './sky-editor.js?v=32';
+    appendFileInputRow, bindClickCopyJsonValue, bindTabIndent, collectFileInputRows,
+    jumpToNextSearchMark, runCopyAxios, runCopyCurl, runExtractToken, runFillRequestMock,
+    runFillResponseMock, runFormatJson, runOpenGeneratedTs, runSearchResponse,
+    runSyncBodyMode, runSyncMethodProtocol, runToggleHeaderMode, runToggleHistory
+} from './sky-actions.js?v=59';
+import { bindCurlPaste, renderBinaryResponse } from './sky-enhance.js?v=59';
+import { mountJsonEditor, renderActualRequest } from './sky-editor.js?v=59';
 
 export class WorkspaceView {
     constructor({ getHost, onOpenTsModal, onDraftChanged, onMatchHistoryEndpoint, onGlobalHeadersChanged }) {
@@ -53,7 +53,7 @@ export class WorkspaceView {
             resRequest: $('res-request'), historyPopover: $('history-popover'), paramsLabel: $('params-section-label'),
             btnAddKv: $('btn-add-kv'), btnAddFile: $('btn-add-file'), btnFmtJson: $('btn-format-json'),
             btnMinifyJson: $('btn-minify-json'), headerJson: $('header-json'), btnAddHeader: $('btn-add-header'),
-            btnFmtHeaderJson: $('btn-format-header-json'), resSearch: $('res-search')
+            btnFmtHeaderJson: $('btn-format-header-json'), resSearch: $('res-search'), resSearchCount: $('res-search-count')
         });
         this.reqJsonEditor = mountJsonEditor(this.reqJson);
         this.headerJsonEditor = mountJsonEditor(this.headerJson);
@@ -93,12 +93,17 @@ export class WorkspaceView {
         bindClickCopyJsonValue(this.resBody);
         bindCurlPaste(this);
         this.btnSend.onclick = () => this.sendCurrentRequest();
-        if (this.resSearch) this.resSearch.oninput = () => runSearchResponse(this, this.resSearch.value);
+        if (this.resSearch) {
+            this.resSearch.oninput = () => runSearchResponse(this, this.resSearch.value);
+            this.resSearch.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); jumpToNextSearchMark(this); } };
+        }
         document.addEventListener('click', () => this.historyPopover.classList.add('hidden'));
     }
     selectEndpoint(ep, ignoreDraft = false) {
         this.currentEp = ep;
         if (this.resSearch) this.resSearch.value = '';
+        if (this.resSearchCount) this.resSearchCount.textContent = '';
+        this.resSearchIdx = -1;
         this.emptyEl.classList.add('hidden'); this.stageEl.classList.remove('hidden');
 
         const epKey = getEndpointKey(ep);
@@ -109,7 +114,7 @@ export class WorkspaceView {
         // Method 与 URL 始终以接口自身定义为准，避免旧脏草稿导致接口串台
         this.reqMethod.value = defaultMethod;
         this.syncMethodColor();
-        this.reqUrl.value = resolveUrl(this.getHost(), ep.path || ep.url);
+        this.reqUrl.value = resolveUrl(ep._serviceHost || ep._serviceUrl || this.getHost(), ep.path || ep.url);
 
         this.kvList.innerHTML = '<div class="kv-table-head"><span></span><span>参数名</span><span>参数值</span><span></span></div>';
         this.headerList.innerHTML = '';
@@ -143,8 +148,7 @@ export class WorkspaceView {
     }
     syncHostChange() {
         if (!this.currentEp) return;
-        const draft = getEndpointDraft(getEndpointKey(this.currentEp));
-        if (!draft?.url) this.reqUrl.value = resolveUrl(this.getHost(), this.currentEp.path || this.currentEp.url);
+        this.reqUrl.value = resolveUrl(this.currentEp._serviceHost || this.currentEp._serviceUrl || this.getHost(), this.currentEp.path || this.currentEp.url);
         this.updateGlobalHeaderHint(); this.updateUrlPreview();
     }
 
@@ -250,7 +254,7 @@ export class WorkspaceView {
         const customHeaders = Object.fromEntries(this.collectHeaderPairs().map((h) => [h.key, h.value]));
 
         try {
-            const res = await sendApiRequest({ method, url, customHeaders, bodyMode: this.bodyMode, jsonBody: this.reqJson.value, kvPairs, filePairs: collectFileInputRows(this.fileList), signal: this.abortCtrl.signal });
+            const res = await sendApiRequest({ method, url, serviceHeaders: this.currentEp?._serviceHeaders || '', customHeaders, bodyMode: this.bodyMode, jsonBody: this.reqJson.value, kvPairs, filePairs: collectFileInputRows(this.fileList), signal: this.abortCtrl.signal });
             this.renderResponse(res);
             if (this.currentEp?.path) responseStore.set(this.currentEp.path, res.text);
             if (res.statusText !== 'Canceled') pushHistory({ method, url, bodyMode: this.bodyMode, jsonBody: this.reqJson.value, kvPairs });
@@ -281,6 +285,8 @@ export class WorkspaceView {
     }
     resetResponse() {
         this.lastResponse = null;
+        this.resSearchIdx = -1;
+        if (this.resSearchCount) this.resSearchCount.textContent = '';
         this.resStatus.className = 'status-pill status-idle'; this.resStatus.textContent = '待发送';
         this.resTime.textContent = '0 ms'; this.resSize.textContent = '0 B';
         this.resBody.textContent = '点击「发送」或按 ⌘+Enter 发起请求，响应结果将自动保存并在此展示。';
