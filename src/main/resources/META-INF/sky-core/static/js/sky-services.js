@@ -1,8 +1,8 @@
 /**
  * Sky Core 多服务聚合拉取与主工作台独立管理页模块
  */
-import { escapeHtml, parseHeadersText, showToast } from './sky-utils.js?v=59';
-import { getRemoteServices, removeRemoteService, saveRemoteService, toggleRemoteService } from './sky-storage.js?v=59';
+import { escapeHtml, parseHeadersText, showToast } from './sky-utils.js?v=61';
+import { getRemoteServices, removeRemoteService, saveRemoteService, toggleRemoteService } from './sky-storage.js?v=61';
 
 const FETCH_TIMEOUT_MS = 5000;
 const META_CACHE_KEY = 'sky_remote_meta_cache';
@@ -54,6 +54,22 @@ async function fetchSingleRemoteMeta(svc, forceRefresh = false) {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const groups = data.controllerGroups || {};
+        // 若远程服务返回了服务端保存的 hostPresets，自动同步合并至该服务的 Host 环境列表
+        const remotePresets = data.serverConfig?.hostPresets;
+        if (Array.isArray(remotePresets) && remotePresets.length) {
+            const envMap = new Map((svc.envs || []).map((e) => [e.id, e]));
+            let merged = false;
+            remotePresets.forEach((p, i) => {
+                const eid = String(p.id || `remote_env_${i}`);
+                if (!envMap.has(eid)) {
+                    envMap.set(eid, { id: eid, name: p.name || p.url || `环境 ${i + 1}`, host: (p.url || svc.url).replace(/\/+$/, ''), headers: p.headers || '' });
+                    merged = true;
+                }
+            });
+            if (merged) {
+                svc = saveRemoteService({ ...svc, envs: Array.from(envMap.values()) }) || svc;
+            }
+        }
         cache[svc.url] = groups;
         writeMetaCache(cache);
         return { svc, ok: true, groups };
@@ -125,7 +141,9 @@ export function createServiceManager({ selectEl, btnOpenEl, pageEl, viewListEl, 
                 if (e.target.dataset.del) {
                     draftEnvs = draftEnvs.filter((x) => x.id !== env.id);
                     if (editingEnvId === env.id) { editingEnvId = draftEnvs[0]?.id || ''; loadEnvFields(draftEnvs[0]); }
-                    renderEnvChips(); return;
+                    renderEnvChips();
+                    persistEditingService(false);
+                    return;
                 }
                 editingEnvId = env.id; loadEnvFields(env); renderEnvChips();
             };
@@ -207,8 +225,25 @@ export function createServiceManager({ selectEl, btnOpenEl, pageEl, viewListEl, 
     if (btnBackDebugEl) btnBackDebugEl.onclick = () => { pageEl?.classList.add('hidden'); if (onExitPage) onExitPage(); };
     if (btnBackListEl) btnBackListEl.onclick = showListView;
     if (btnResetEl) btnResetEl.onclick = () => openEditDetail(null);
+    const persistEditingService = (notify = true) => {
+        const url = urlEl?.value.trim() || '';
+        if (!url) return false;
+        const saved = saveRemoteService({ id: editingSvcId, name: nameEl.value.trim(), url, activeEnvId: editingEnvId, envs: draftEnvs, enabled: true });
+        if (saved) {
+            editingSvcId = saved.id;
+            syncSelect();
+            onChanged();
+            if (notify) showToast('环境已保存并同步');
+            return true;
+        }
+        return false;
+    };
+
     if (btnNewEnvEl) btnNewEnvEl.onclick = () => { editingEnvId = ''; loadEnvFields(null); renderEnvChips(); envNameEl?.focus(); };
-    if (btnSaveEnvEl) btnSaveEnvEl.onclick = () => { commitCurrentEnv(); showToast('已暂存该 Host 环境'); };
+    if (btnSaveEnvEl) btnSaveEnvEl.onclick = () => {
+        commitCurrentEnv();
+        if (!persistEditingService(true)) showToast('已暂存，请填写上方元数据 URL 后保存服务');
+    };
     bindHeadersFormatActions(headersEl, document.getElementById('btn-svc-hdr-kv'), document.getElementById('btn-svc-hdr-json'));
     if (btnAddEl) {
         btnAddEl.onclick = () => {

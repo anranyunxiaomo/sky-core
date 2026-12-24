@@ -39,13 +39,13 @@
 <dependency>
     <groupId>io.github.anranyunxiaomo</groupId>
     <artifactId>sky-core</artifactId>
-    <version>2.0.3</version>
+    <version>2.1.0</version>
 </dependency>
 ```
 
 **Gradle**
 ```groovy
-implementation 'io.github.anranyunxiaomo:sky-core:2.0.3'
+implementation 'io.github.anranyunxiaomo:sky-core:2.1.0'
 ```
 
 ### 2. 启动类启用

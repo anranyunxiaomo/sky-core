@@ -6,20 +6,20 @@ import {
     buildEndpointDocHtml, copyToClipboard, escapeHtml, extractFirstLine,
     formatBytes, highlightJson, kvListToJson, normalizeMethod, parseDetailedParams,
     parseHeadersText, resolveUrl, showToast
-} from './sky-utils.js?v=59';
-import { buildFinalRequestUrl, exportEndpointMarkdown, responseStore, sendApiRequest } from './sky-client.js?v=59';
+} from './sky-utils.js?v=61';
+import { buildFinalRequestUrl, exportEndpointMarkdown, responseStore, sendApiRequest } from './sky-client.js?v=61';
 import {
     deleteEndpointDraft, getEndpointDraft, getEndpointKey,
     getGlobalHeadersRaw, pushHistory, saveEndpointDraft
-} from './sky-storage.js?v=59';
+} from './sky-storage.js?v=61';
 import {
     appendFileInputRow, bindClickCopyJsonValue, bindTabIndent, collectFileInputRows,
     jumpToNextSearchMark, runCopyAxios, runCopyCurl, runExtractToken, runFillRequestMock,
     runFillResponseMock, runFormatJson, runOpenGeneratedTs, runSearchResponse,
     runSyncBodyMode, runSyncMethodProtocol, runToggleHeaderMode, runToggleHistory
-} from './sky-actions.js?v=59';
-import { bindCurlPaste, renderBinaryResponse } from './sky-enhance.js?v=59';
-import { mountJsonEditor, renderActualRequest } from './sky-editor.js?v=59';
+} from './sky-actions.js?v=61';
+import { bindCurlPaste, renderBinaryResponse } from './sky-enhance.js?v=61';
+import { mountJsonEditor, renderActualRequest } from './sky-editor.js?v=61';
 
 export class WorkspaceView {
     constructor({ getHost, onOpenTsModal, onDraftChanged, onMatchHistoryEndpoint, onGlobalHeadersChanged }) {

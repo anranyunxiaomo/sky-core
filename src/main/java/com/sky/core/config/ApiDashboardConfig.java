@@ -5,6 +5,7 @@ import com.sky.core.controller.DashboardExceptionHandler;
 import com.sky.core.controller.SwaggerCompatController;
 import com.sky.core.service.ApiMetadataService;
 import com.sky.core.service.MarkdownExportService;
+import com.sky.core.service.SkyConfigStoreService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Configuration;
@@ -30,7 +31,8 @@ import org.springframework.context.annotation.Import;
     SwaggerCompatController.class,
     DashboardExceptionHandler.class,
     ApiMetadataService.class,
-    MarkdownExportService.class
+    MarkdownExportService.class,
+    SkyConfigStoreService.class
 })
 public class ApiDashboardConfig {
 }

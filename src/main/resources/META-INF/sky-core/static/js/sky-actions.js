@@ -5,12 +5,12 @@
 import {
     buildCurlCommand, copyToClipboard, escapeHtml, generateMockFromTemplate,
     generateTypeScript, highlightJson, kvListToJson, parseHeadersText, renderHistoryPopover, showToast
-} from './sky-utils.js?v=59';
+} from './sky-utils.js?v=61';
 import {
     clearHistoryList, deleteHistoryItem, getActiveEnvId, getGlobalHeadersRaw,
     getHistoryList, getHistoryTtlDays, getHostPresets, saveEnvPreset, saveGlobalHeadersRaw
-} from './sky-storage.js?v=59';
-import { buildAxiosCode, buildFullMarkdown, buildPostmanCollection, extractTokenFromJson } from './sky-codegen.js?v=59';
+} from './sky-storage.js?v=61';
+import { buildAxiosCode, buildFullMarkdown, buildPostmanCollection, extractTokenFromJson } from './sky-codegen.js?v=61';
 
 export function runFillRequestMock(ws) {
     if (!ws.currentEp?.bodyTemplate) return showToast('当前接口无 JSON 请求体模板');

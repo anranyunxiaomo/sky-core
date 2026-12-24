@@ -5,10 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>天枢 · Sky Core</title>
-    <link rel="icon" href="webjars/sky-core/images/sky-logo.png?v=59">
-    <link rel="stylesheet" href="webjars/sky-core/css/sky-tokens.css?v=59">
-    <link rel="stylesheet" href="webjars/sky-core/css/sky-layout.css?v=59">
-    <link rel="stylesheet" href="webjars/sky-core/css/sky-components.css?v=59">
+    <link rel="icon" href="webjars/sky-core/images/sky-logo.png?v=61">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-tokens.css?v=61">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-layout.css?v=61">
+    <link rel="stylesheet" href="webjars/sky-core/css/sky-components.css?v=61">
     <script>
         window.SKY_CTX = '__SKY_CTX__';
         window.SKY_BASE_URL = '__SKY_BASE_URL__';
@@ -88,17 +88,17 @@
                     <div id="svc-view-list" class="svc-view">
                         <div class="svc-page-head">
                             <div><h2 class="svc-page-title">多服务聚合管理</h2><p class="svc-page-sub">管理远程服务及其多套 Host 环境</p></div>
-                            <div style="display:flex; gap:8px;">
-                                <button id="btn-svc-back-debug" class="btn btn-sm" type="button">← 返回调试</button>
-                                <button id="btn-reset-service" class="btn btn-primary btn-sm" type="button" style="height:32px; padding:0 14px;">+ 新增服务</button>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <button id="btn-svc-back-debug" class="btn" type="button">← 返回调试</button>
+                                <button id="btn-reset-service" class="btn btn-primary" type="button">+ 新增服务</button>
                             </div>
                         </div>
                         <div class="svc-table-wrap"><div id="remote-services-list" class="svc-table"></div></div>
                     </div>
                     <div id="svc-view-detail" class="svc-view hidden">
                         <div class="svc-page-head">
-                            <div style="display:flex; align-items:center; gap:10px;"><button id="btn-svc-back-list" class="btn btn-sm" type="button">← 返回列表</button><h2 id="svc-detail-title" class="svc-page-title">新增服务</h2></div>
-                            <button id="btn-add-service" class="btn btn-primary btn-sm" type="button" style="height:34px; padding:0 18px;">保存服务</button>
+                            <div style="display:flex; align-items:center; gap:10px;"><button id="btn-svc-back-list" class="btn" type="button">← 返回列表</button><h2 id="svc-detail-title" class="svc-page-title">新增服务</h2></div>
+                            <button id="btn-add-service" class="btn btn-primary" type="button">保存服务</button>
                         </div>
                         <div class="svc-detail-scroll">
                             <div class="config-block">
@@ -115,7 +115,7 @@
                                     <div class="env-form-row">
                                         <input id="input-svc-env-name" class="text-input env-name-input" type="text" placeholder="环境名">
                                         <input id="input-svc-host" class="text-input mono env-host-input" type="text" placeholder="请求 Host（可选）">
-                                        <button id="btn-save-svc-env" class="btn btn-sm" type="button" style="flex-shrink:0;">暂存</button>
+                                        <button id="btn-save-svc-env" class="btn btn-sm" type="button" style="flex-shrink:0;">保存环境</button>
                                     </div>
                                     <div class="section-bar" style="margin-bottom:0;">
                                         <span class="section-label">Headers</span>
@@ -290,7 +290,7 @@
                         </div>
                         <textarea id="input-global-headers" class="code-textarea" style="min-height:180px; word-break:break-all;" spellcheck="false" placeholder="Key: Value 或 JSON"></textarea>
                         <div class="env-form-actions">
-                            <button id="btn-add-preset" class="btn btn-primary btn-sm" type="button" style="height:34px; padding:0 18px;">保存并应用环境</button>
+                            <button id="btn-add-preset" class="btn btn-primary" type="button">保存并应用环境</button>
                         </div>
                     </div>
                 </div>
@@ -343,11 +343,11 @@
                 <button class="btn btn-ghost btn-sm" data-close-modal="modal-ts" type="button">关闭</button>
             </div>
             <div class="modal-body"><textarea id="output-ts-code" class="code-textarea" style="min-height:260px;" readonly spellcheck="false"></textarea></div>
-            <div class="modal-footer"><button id="btn-copy-ts" class="btn btn-primary" style="height:32px;" type="button">复制代码</button></div>
+            <div class="modal-footer"><button id="btn-copy-ts" class="btn btn-primary" type="button">复制代码</button></div>
         </div>
     </div>
 
     <div id="sky-toast" class="sky-toast" role="status" aria-live="polite"></div>
-    <script type="module" src="webjars/sky-core/js/sky-app.js?v=59"></script>
+    <script type="module" src="webjars/sky-core/js/sky-app.js?v=61"></script>
 </body>
 </html>

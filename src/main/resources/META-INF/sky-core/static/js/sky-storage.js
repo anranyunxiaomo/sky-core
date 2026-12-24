@@ -64,9 +64,66 @@ export function getActiveEnvId() {
     return localStorage.getItem(KEYS.ACTIVE_ENV) || '';
 }
 
+let syncTimer = null;
+
+function getApiBase() {
+    const p = window.location.pathname || '/';
+    const idx = p.lastIndexOf('/');
+    return idx >= 0 ? p.slice(0, idx + 1) : '/';
+}
+
+/** 防抖静默将环境配置组与远程服务列表同步至服务端本地文件 */
+export function syncConfigToServer() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+        const payload = {
+            hostPresets: getHostPresets(),
+            activeEnvId: getActiveEnvId(),
+            remoteServices: getRemoteServices()
+        };
+        fetch(`${getApiBase()}swagger-resources/sky-config`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).catch(() => { /* 服务端未开启持久化时静默降级为纯本地存储 */ });
+    }, 300);
+}
+
+/** 启动时与服务端配置双向校准：服务端有数据则恢复，服务端为空且本地有数据则自动回写上云 */
+export function hydrateFromServerConfig(serverConfig) {
+    if (!serverConfig || typeof serverConfig !== 'object') return false;
+    const srvPresets = Array.isArray(serverConfig.hostPresets) ? serverConfig.hostPresets : [];
+    const srvServices = Array.isArray(serverConfig.remoteServices) ? serverConfig.remoteServices : [];
+    const localPresets = getHostPresets();
+    const localServices = getRemoteServices();
+
+    if (srvPresets.length === 0 && srvServices.length === 0) {
+        if (localPresets.length > 0 || localServices.length > 0) syncConfigToServer();
+        return false;
+    }
+    let changed = false;
+    if (srvPresets.length > 0) {
+        const map = new Map(localPresets.map((p) => [p.id, p]));
+        srvPresets.forEach((p, i) => { const n = normalizePreset(p, i); if (n) map.set(n.id, n); });
+        localStorage.setItem(KEYS.PRESETS, JSON.stringify(Array.from(map.values()).slice(0, 12)));
+        if (!getActiveEnvId() && typeof serverConfig.activeEnvId === 'string' && serverConfig.activeEnvId) {
+            localStorage.setItem(KEYS.ACTIVE_ENV, serverConfig.activeEnvId);
+        }
+        changed = true;
+    }
+    if (srvServices.length > 0) {
+        const sMap = new Map(localServices.map((s) => [s.id, s]));
+        srvServices.forEach((s) => { if (s && s.url) sMap.set(String(s.id || s.url), s); });
+        localStorage.setItem(KEYS.SERVICES, JSON.stringify(Array.from(sMap.values())));
+        changed = true;
+    }
+    return changed;
+}
+
 export function saveActiveEnvId(id) {
     if (id) localStorage.setItem(KEYS.ACTIVE_ENV, String(id));
     else localStorage.removeItem(KEYS.ACTIVE_ENV);
+    syncConfigToServer();
 }
 
 export function getHostPresets() {
@@ -91,6 +148,7 @@ export function saveEnvPreset({ id, name, url, headers = '' }) {
     if (existingIdx >= 0) list[existingIdx] = preset;
     else list.unshift(preset);
     localStorage.setItem(KEYS.PRESETS, JSON.stringify(list.slice(0, 12)));
+    syncConfigToServer();
     return preset;
 }
 
@@ -98,6 +156,7 @@ export function removeHostPreset(idOrUrl) {
     const list = getHostPresets().filter((item) => item.id !== idOrUrl && item.url !== idOrUrl);
     localStorage.setItem(KEYS.PRESETS, JSON.stringify(list));
     if (getActiveEnvId() === idOrUrl) saveActiveEnvId('');
+    else syncConfigToServer();
     return list;
 }
 
@@ -236,18 +295,21 @@ export function saveRemoteService({ id, name, url, activeEnvId, envs, enabled = 
     };
     if (idx >= 0) list[idx] = item; else list.push(item);
     localStorage.setItem(KEYS.SERVICES, JSON.stringify(list));
+    syncConfigToServer();
     return item;
 }
 
 export function toggleRemoteService(id) {
     const list = getRemoteServices().map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s));
     localStorage.setItem(KEYS.SERVICES, JSON.stringify(list));
+    syncConfigToServer();
     return list;
 }
 
 export function removeRemoteService(id) {
     const list = getRemoteServices().filter((s) => s.id !== id);
     localStorage.setItem(KEYS.SERVICES, JSON.stringify(list));
+    syncConfigToServer();
     return list;
 }
 
@@ -277,6 +339,7 @@ export function importAllConfig(jsonText) {
     if (Array.isArray(data.favorites)) localStorage.setItem(KEYS.FAVORITES, JSON.stringify(data.favorites));
     if (data.drafts && typeof data.drafts === 'object') localStorage.setItem(KEYS.DRAFTS, JSON.stringify(data.drafts));
     if (Array.isArray(data.history)) localStorage.setItem(KEYS.HISTORY, JSON.stringify(data.history));
+    syncConfigToServer();
 }
 
 export function clearStoredData() {

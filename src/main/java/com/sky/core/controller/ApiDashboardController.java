@@ -2,6 +2,7 @@ package com.sky.core.controller;
 
 import com.sky.core.service.ApiMetadataService;
 import com.sky.core.service.MarkdownExportService;
+import com.sky.core.service.SkyConfigStoreService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -58,6 +59,9 @@ public class ApiDashboardController {
     @Autowired
     private ObjectProvider<SwaggerCompatController> swaggerCompatProvider;
 
+    @Autowired
+    private ObjectProvider<SkyConfigStoreService> configStoreServiceProvider;
+
     /**
      * 渲染仪表盘主页（纯 HTML 零模板引擎依赖）
      */
@@ -84,7 +88,35 @@ public class ApiDashboardController {
     @GetMapping({"/api-dashboard/meta", "/swagger-resources/sky-meta"})
     @ResponseBody
     public Map<String, Object> dashboardMeta(WebRequest request) {
-        return metadataServiceProvider.getObject().getMetadata(getBaseUrl(request));
+        Map<String, Object> meta = new HashMap<>(metadataServiceProvider.getObject().getMetadata(getBaseUrl(request)));
+        SkyConfigStoreService store = configStoreServiceProvider.getIfAvailable();
+        if (store != null) {
+            meta.put("serverConfig", store.loadConfig());
+        }
+        return meta;
+    }
+
+    /**
+     * 读取服务端持久化的环境组与远程服务配置
+     */
+    @GetMapping({"/api-dashboard/config", "/swagger-resources/sky-config"})
+    @ResponseBody
+    public Map<String, Object> getServerConfig() {
+        SkyConfigStoreService store = configStoreServiceProvider.getIfAvailable();
+        return store != null ? store.loadConfig() : new HashMap<>();
+    }
+
+    /**
+     * 保存环境组与远程服务配置至服务端本地文件
+     */
+    @PostMapping({"/api-dashboard/config", "/swagger-resources/sky-config"})
+    @ResponseBody
+    public Map<String, Object> saveServerConfig(@RequestBody Map<String, Object> payload) {
+        SkyConfigStoreService store = configStoreServiceProvider.getIfAvailable();
+        boolean ok = store != null && store.saveConfig(payload);
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", ok ? "success" : "skipped");
+        return result;
     }
 
     /**

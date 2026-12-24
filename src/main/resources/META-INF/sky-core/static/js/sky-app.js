@@ -2,19 +2,20 @@
  * Sky Core 仪表盘主入口
  * 负责初始化、配置与本地存储中心、环境预设切换与全局快捷键
  */
-import { copyToClipboard, normalizeContextPath, parseHeadersText, showToast } from './sky-utils.js?v=59';
-import { fetchApiMetadata, refreshServerCache } from './sky-client.js?v=59';
+import { copyToClipboard, normalizeContextPath, parseHeadersText, showToast } from './sky-utils.js?v=61';
+import { fetchApiMetadata, refreshServerCache } from './sky-client.js?v=61';
 import {
     clearStoredData, exportAllConfig, getActiveEnvId, getEndpointKey, getGlobalHeadersRaw,
     getHistoryTtlDays, getHostPresets, getLastActiveKey, getSavedHost, getStorageStats,
-    importAllConfig, saveActiveEnvId, saveGlobalHeadersRaw, saveHistoryTtlDays, saveHost, saveLastActiveKey
-} from './sky-storage.js?v=59';
-import { SidebarView } from './sky-sidebar.js?v=59';
-import { WorkspaceView } from './sky-workspace.js?v=59';
-import { runExportFullMarkdown, runExportPostman, runFormatJson } from './sky-actions.js?v=59';
-import { bindSplitResizer } from './sky-enhance.js?v=59';
-import { bindEnvQuickSwitcher, bindResponseExpand, bindSearchAndTheme, createEnvGroupEditor, QuickTabsBar } from './sky-quickbar.js?v=59';
-import { aggregateServiceMetadata, bindHeadersFormatActions, clearRemoteMetaCache, createServiceManager } from './sky-services.js?v=59';
+    hydrateFromServerConfig, importAllConfig, saveActiveEnvId, saveGlobalHeadersRaw,
+    saveHistoryTtlDays, saveHost, saveLastActiveKey
+} from './sky-storage.js?v=61';
+import { SidebarView } from './sky-sidebar.js?v=61';
+import { WorkspaceView } from './sky-workspace.js?v=61';
+import { runExportFullMarkdown, runExportPostman, runFormatJson } from './sky-actions.js?v=61';
+import { bindSplitResizer } from './sky-enhance.js?v=61';
+import { bindEnvQuickSwitcher, bindResponseExpand, bindSearchAndTheme, createEnvGroupEditor, QuickTabsBar } from './sky-quickbar.js?v=61';
+import { aggregateServiceMetadata, bindHeadersFormatActions, clearRemoteMetaCache, createServiceManager } from './sky-services.js?v=61';
 
 function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
 function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
@@ -121,6 +122,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const loadMetadata = async () => {
         try {
             const data = await fetchApiMetadata();
+            if (hydrateFromServerConfig(data.serverConfig)) {
+                activeEnvId = getActiveEnvId();
+                const matchedEnv = getHostPresets().find((p) => p.id === activeEnvId);
+                if (matchedEnv) {
+                    activeHost = matchedEnv.url || activeHost;
+                    if (!getGlobalHeadersRaw() && matchedEnv.headers) saveGlobalHeadersRaw(matchedEnv.headers);
+                }
+            }
             if (!activeHost && data.baseUrl) activeHost = data.baseUrl;
             updateTopbarState();
             const { mergedGroups, statusMap } = await aggregateServiceMetadata(data.controllerGroups || {});

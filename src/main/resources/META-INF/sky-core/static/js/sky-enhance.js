@@ -2,8 +2,8 @@
  * Sky Core 高级体验增强模块
  * 涵盖 cURL 粘贴自动反向解析、左右分屏拖拽调节与二进制响应渲染
  */
-import { escapeHtml, formatBytes, kvListToJson, showToast } from './sky-utils.js?v=59';
-import { runSyncMethodProtocol } from './sky-actions.js?v=59';
+import { escapeHtml, formatBytes, kvListToJson, showToast } from './sky-utils.js?v=61';
+import { runSyncMethodProtocol } from './sky-actions.js?v=61';
 
 const SPLIT_STORAGE_KEY = 'sky_split_left_pct';
 

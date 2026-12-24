@@ -1,8 +1,8 @@
 /**
  * Sky Core 左侧分组导航与搜索过滤模块
  */
-import { extractFirstLine, normalizeMethod } from './sky-utils.js?v=59';
-import { getAllDrafts, getEndpointKey, getFavorites, isFavorite, toggleFavorite } from './sky-storage.js?v=59';
+import { extractFirstLine, normalizeMethod } from './sky-utils.js?v=61';
+import { getAllDrafts, getEndpointKey, getFavorites, isFavorite, toggleFavorite } from './sky-storage.js?v=61';
 
 export class SidebarView {
     constructor({ listEl, statsEl, onSelect }) {

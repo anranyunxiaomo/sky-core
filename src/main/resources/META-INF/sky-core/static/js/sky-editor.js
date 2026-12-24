@@ -2,7 +2,7 @@
  * Sky Core 原生零依赖 JSON 语法高亮编辑器与「实际请求」渲染模块
  * 采用透明 Textarea 覆盖同步高亮层，保留原生输入法、选中、撤销与 Tab 缩进
  */
-import { escapeHtml, highlightJson, showToast } from './sky-utils.js?v=59';
+import { escapeHtml, highlightJson, showToast } from './sky-utils.js?v=61';
 
 /**
  * 将普通 textarea 增强为带行号、实时语法高亮与 JSON 校验状态条的编辑器

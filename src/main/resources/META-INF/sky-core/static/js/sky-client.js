@@ -2,8 +2,8 @@
  * Sky Core 通信客户端
  * 负责拉取接口元数据、构造最终请求 URL、执行 HTTP 调试请求与导出 Markdown
  */
-import { normalizeContextPath, parseHeadersText } from './sky-utils.js?v=59';
-import { getGlobalHeadersRaw } from './sky-storage.js?v=59';
+import { normalizeContextPath, parseHeadersText } from './sky-utils.js?v=61';
+import { getGlobalHeadersRaw } from './sky-storage.js?v=61';
 
 export const responseStore = new Map();
 

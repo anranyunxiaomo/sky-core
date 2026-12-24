@@ -2,8 +2,8 @@
  * Sky Core 快捷操作模块
  * 负责多接口快捷标签栏（Recent Tabs）、顶栏环境速切浮层与响应区全屏切换
  */
-import { escapeHtml, extractFirstLine, normalizeMethod, parseHeadersText, showToast } from './sky-utils.js?v=59';
-import { getEndpointKey, getHostPresets, removeHostPreset, saveEnvPreset } from './sky-storage.js?v=59';
+import { escapeHtml, extractFirstLine, normalizeMethod, parseHeadersText, showToast } from './sky-utils.js?v=61';
+import { getEndpointKey, getHostPresets, removeHostPreset, saveEnvPreset } from './sky-storage.js?v=61';
 
 const OPEN_TABS_KEY = 'sky_open_tabs';
 const MAX_TABS = 8;
